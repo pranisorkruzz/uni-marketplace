@@ -40,8 +40,9 @@ export async function POST(request: Request) {
   if (user.role === "PLATFORM_ADMIN" && user.status === "ACTIVE") {
     return Response.json({ role: user.role, status: user.status });
   }
-  if (user.role === "MEMBER" && user.college?.status === "ACTIVE") {
-    if (user.status !== "ACTIVE") return Response.json({ status: user.status, reason: user.statusReason }, { status: 403 });
+  if (user.role === "MEMBER" && user.college) {
+    if (user.status !== "ACTIVE") return Response.json({ role: user.role, status: user.status, reason: user.statusReason }, { status: 403 });
+    if (user.college.status !== "ACTIVE") return Response.json({ role: user.role, status: user.college.status, collegeName: user.college.name, reason: user.college.statusReason }, { status: 403 });
     return Response.json({ role: user.role, status: "ACTIVE" });
   }
   if (user.role !== "COLLEGE_ADMIN" || !user.college) return invalidCredentials();

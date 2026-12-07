@@ -71,6 +71,13 @@ describe("College Admin Member API with PostgreSQL", () => {
     await patchMember(request({ memberId: toApprove.id, action: "SUSPEND", reason: "Policy violation" }));
     expect(await prisma.user.findUniqueOrThrow({ where: { id: toApprove.id } })).toMatchObject({ status: "SUSPENDED", statusReason: "Policy violation" });
     expect(await (await login(toApprove.email)).json()).toMatchObject({ status: "SUSPENDED", reason: "Policy violation" });
+    const collegeGatedMember = await signup(collegeA.id, "college-gated");
+    await prisma.user.update({ where: { id: collegeGatedMember.id }, data: { status: "ACTIVE" } });
+    await prisma.college.update({ where: { id: collegeA.id }, data: { status: "SUSPENDED", statusReason: "College review" } });
+    const collegeGateResponse = await login(collegeGatedMember.email);
+    expect(collegeGateResponse.status).toBe(403);
+    expect(await collegeGateResponse.json()).toMatchObject({ status: "SUSPENDED", reason: "College review", collegeName: "North College" });
+    await prisma.college.update({ where: { id: collegeA.id }, data: { status: "ACTIVE", statusReason: null } });
   });
 
   it("does not let a College Admin act on another College's Member", async () => {

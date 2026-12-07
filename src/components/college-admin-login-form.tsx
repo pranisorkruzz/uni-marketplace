@@ -59,9 +59,9 @@ export function CollegeAdminLoginForm() {
   }
 
   const statusMessage = result?.status === "PENDING"
-    ? result.collegeName ? `The application for ${result.collegeName} is still under review. You can log in after a Platform Admin approves the College.` : "Your Member registration is waiting for review by your College Admin."
+    ? result.role === "MEMBER" ? result.collegeName ? `Your College, ${result.collegeName}, is still under review. Member access will open after approval.` : "Your Member registration is waiting for review by your College Admin." : `The application for ${result.collegeName} is still under review. You can log in after a Platform Admin approves the College.`
       : result?.status === "REJECTED"
-      ? result.collegeName ? `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team if you think this is a mistake."}` : `Your Member registration was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin if you think this is a mistake."}`
+      ? result.role === "MEMBER" ? result.collegeName ? `Your College, ${result.collegeName}, was rejected, so Member access is unavailable.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member registration was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin if you think this is a mistake."}` : `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team if you think this is a mistake."}`
       : result?.status === "SUSPENDED"
       ? result.collegeName ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member account is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin for details."}`
       : result?.error;
