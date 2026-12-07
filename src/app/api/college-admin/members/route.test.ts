@@ -83,9 +83,12 @@ describe("College Admin Member API with PostgreSQL", () => {
   it("does not let a College Admin act on another College's Member", async () => {
     sessionState.current = { user: { id: adminB.id, role: "COLLEGE_ADMIN", collegeId: collegeB.id } };
     const outsider = await signup(collegeA.id, "isolated");
-    const response = await patchMember(request({ memberId: outsider.id, action: "APPROVE" }));
-    expect(response.status).toBe(404);
+    const outsiderActive = await signup(collegeA.id, "isolated-active");
+    await prisma.user.update({ where: { id: outsiderActive.id }, data: { status: "ACTIVE" } });
+    for (const action of ["APPROVE", "REJECT"] as const) expect((await patchMember(request({ memberId: outsider.id, action }))).status).toBe(404);
+    expect((await patchMember(request({ memberId: outsiderActive.id, action: "SUSPEND" }))).status).toBe(404);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: outsider.id } })).status).toBe("PENDING");
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: outsiderActive.id } })).status).toBe("ACTIVE");
   });
 
   it("adds another active College Admin within the signed-in College", async () => {
