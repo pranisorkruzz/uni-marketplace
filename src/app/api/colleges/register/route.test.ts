@@ -54,6 +54,7 @@ describe("college registration route with PostgreSQL", () => {
 
     expect(response.status).toBe(201);
     expect(payload.status).toBe("PENDING");
+    expect(payload.college.name).toBe(input.collegeName);
     expect(college).toMatchObject({
       name: input.collegeName,
       slug: input.slug,

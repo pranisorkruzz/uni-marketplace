@@ -59,7 +59,7 @@ export function CollegeRegistrationForm() {
       const result = await response.json();
 
       if (response.status === 201) {
-        router.push(`/register/college/pending?college=${encodeURIComponent(result.college.slug)}`);
+        router.push(`/register/college/pending?college=${encodeURIComponent(result.college.name)}`);
         return;
       }
 
