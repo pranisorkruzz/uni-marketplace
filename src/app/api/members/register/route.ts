@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     return Response.json({ member: user }, { status: 201 });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
-      return Response.json({ error: "An account with this email or Student ID already exists." }, { status: 409 });
+      return Response.json({ error: "This email or ID is already in use." }, { status: 409 });
     }
     console.error("Member registration failed", error);
     return Response.json({ error: "We couldn't save your request. Please try again." }, { status: 500 });

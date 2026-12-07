@@ -10,11 +10,12 @@ import { POST as checkLogin } from "../../auth/college-admin-login/route";
 import { POST as addAdmin } from "../admins/route";
 import { prisma } from "@/lib/prisma";
 import { POST as registerMember } from "../../members/register/route";
+import { GET as listActiveColleges } from "../../colleges/active/route";
 
 const runId = randomUUID().slice(0, 8);
 let collegeA: { id: string; slug: string };
 let collegeB: { id: string; slug: string };
-let adminA: { id: string };
+let adminA: { id: string; email: string };
 let adminB: { id: string };
 const cleanupCollegeIds: string[] = [];
 const emails: string[] = [];
@@ -96,5 +97,34 @@ describe("College Admin Member API with PostgreSQL", () => {
     const response = await postAdmin(new Request("http://localhost/api/college-admin/admins", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Additional Admin", email, password: "secure-additional-password" }) }));
     expect(response.status).toBe(201);
     expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({ role: "COLLEGE_ADMIN", status: "ACTIVE", collegeId: collegeA.id });
+  });
+
+  it("returns only active Colleges for Member signup", async () => {
+    const inactiveCollege = await prisma.college.create({ data: { name: "Pending College", slug: `pending-${runId}`, city: "Pokhara", status: "PENDING" } });
+    cleanupCollegeIds.push(inactiveCollege.id);
+
+    const response = await listActiveColleges();
+    const payload = await response.json();
+    const ids = payload.colleges.map((college: { id: string }) => college.id);
+    expect(ids).toContain(collegeA.id);
+    expect(ids).not.toContain(inactiveCollege.id);
+  });
+
+  it("rejects Member registration for an inactive College", async () => {
+    const inactiveCollege = await prisma.college.create({ data: { name: "Rejected College", slug: `rejected-${runId}`, city: "Pokhara", status: "REJECTED" } });
+    cleanupCollegeIds.push(inactiveCollege.id);
+
+    const response = await registerMember(new Request("http://localhost/api/members/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Inactive Member", email: `inactive-${runId}@example.edu.np`, password: "secure-member-password", collegeId: inactiveCollege.id, studentId: `inactive-${runId}`, departmentBatch: "Computing / 2026" }) }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "Choose an active College." });
+  });
+
+  it("rejects creating a College Admin for duplicate email or a non-admin caller", async () => {
+    const duplicateResponse = await postAdmin(new Request("http://localhost/api/college-admin/admins", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Duplicate Admin", email: adminA.email, password: "secure-additional-password" }) }));
+    expect(duplicateResponse.status).toBe(409);
+
+    sessionState.current = { user: { id: adminA.id, role: "MEMBER", collegeId: collegeA.id } };
+    const forbiddenResponse = await postAdmin(new Request("http://localhost/api/college-admin/admins", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Unauthorized Admin", email: `unauthorized-${runId}@example.edu.np`, password: "secure-additional-password" }) }));
+    expect(forbiddenResponse.status).toBe(403);
   });
 });

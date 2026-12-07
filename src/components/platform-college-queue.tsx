@@ -60,7 +60,7 @@ export function PlatformCollegeQueue() {
       {college.statusReason && <p className="admin-reason">Reason: {college.statusReason}</p>}
       <div className="admin-actions">
         {college.status === "PENDING" && <button disabled={busy === college.id} className="button button-dark button-small" onClick={() => void act(college, "APPROVE")}>Approve</button>}
-        {college.status !== "REJECTED" && <button disabled={busy === college.id} className="button button-small" onClick={() => void act(college, "REJECT")}>Reject</button>}
+        {college.status === "PENDING" && <button disabled={busy === college.id} className="button button-small" onClick={() => void act(college, "REJECT")}>Reject</button>}
         {college.status !== "SUSPENDED" && <button disabled={busy === college.id} className="button button-small" onClick={() => void act(college, "SUSPEND")}>Suspend</button>}
       </div>
     </article>)}</div>}

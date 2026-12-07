@@ -184,6 +184,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .login-form .field { display: grid; gap: 8px; }
 .login-form .form-server-error { min-height: 0; margin: 0; line-height: 1.5; }
 .login-form .status-message { padding: 14px 16px; border-left: 3px solid var(--blue); background: #f0f3fa; color: var(--ink); }
+.registration-status { margin: 16px 0; padding: 14px 16px; border-left: 3px solid var(--blue); background: #f0f3fa; color: var(--ink); line-height: 1.5; }
 .simple-page section > p.login-register { margin-top: 24px; font-size: 15px; }
 .login-register a { color: var(--blue); font-weight: 700; text-underline-offset: 3px; }
 .admin-inline-form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }

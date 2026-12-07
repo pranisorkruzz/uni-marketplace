@@ -63,7 +63,7 @@ export function CollegeAdminLoginForm() {
       : result?.status === "REJECTED"
       ? result.role === "MEMBER" ? result.collegeName ? `Your College, ${result.collegeName}, was rejected, so Member access is unavailable.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member registration was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin if you think this is a mistake."}` : `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team if you think this is a mistake."}`
       : result?.status === "SUSPENDED"
-      ? result.collegeName ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member account is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin for details."}`
+      ? result.collegeName ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member profile is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin for details."}`
       : result?.error;
 
   return (

@@ -48,15 +48,32 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.sub = user.id;
         token.role = user.role;
         token.collegeId = user.collegeId;
+      } else if (token.sub) {
+        const role = token.role;
+        const validRole = role === "PLATFORM_ADMIN" || role === "COLLEGE_ADMIN" || role === "MEMBER";
+        const currentUser = validRole ? await prisma.user.findFirst({
+          where: {
+            id: token.sub,
+            role,
+            status: "ACTIVE",
+            collegeId: token.collegeId ?? null,
+            ...(role === "COLLEGE_ADMIN" || role === "MEMBER" ? { college: { status: "ACTIVE" } } : {}),
+          },
+          select: { id: true },
+        }) : null;
+
+        if (!currentUser) {
+          token.sub = undefined;
+          token.role = undefined;
+          token.collegeId = null;
+        }
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.sub ?? "";
-        if (token.role === "PLATFORM_ADMIN" || token.role === "COLLEGE_ADMIN" || token.role === "MEMBER") {
-          session.user.role = token.role as UserRole;
-        }
+        session.user.role = token.role as UserRole;
         session.user.collegeId = typeof token.collegeId === "string" ? token.collegeId : null;
       }
       return session;
