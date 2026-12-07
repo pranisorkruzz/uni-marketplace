@@ -1,0 +1,114 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+
+const sessionState = vi.hoisted(() => ({ current: null as { user: { id: string; role: string; collegeId: string | null } } | null }));
+vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof sessionState.current }, ...args: unknown[]) => unknown) => async (request: Request, ...args: unknown[]) => handler(Object.assign(request, { auth: sessionState.current }), ...args) }));
+
+import { GET as browse } from "./route";
+import { GET as detail } from "./[id]/route";
+import { prisma } from "@/lib/prisma";
+
+const runId = randomUUID().slice(0, 8);
+let collegeA: { id: string };
+let collegeB: { id: string };
+let memberA: { id: string };
+let matchingListing: { id: string };
+let foreignListing: { id: string };
+let bookCategory: { id: string; name: string };
+const listingIds: string[] = [];
+const collegeIds: string[] = [];
+const getBrowse = (request: Request) => browse(request as never, {} as never) as Promise<Response>;
+const getDetail = (request: Request, id: string) => detail(request as never, { params: Promise.resolve({ id }) }) as Promise<Response>;
+
+async function createListing(input: {
+  collegeId: string;
+  sellerId: string;
+  categoryId: string;
+  title: string;
+  price: number;
+  condition?: "NEW" | "LIKE_NEW" | "GOOD" | "FAIR";
+  status?: "PENDING" | "AVAILABLE";
+}) {
+  const listing = await prisma.listing.create({ data: {
+    collegeId: input.collegeId,
+    sellerId: input.sellerId,
+    categoryId: input.categoryId,
+    title: input.title,
+    description: `${input.title} in good shape`,
+    price: input.price,
+    condition: input.condition ?? "GOOD",
+    status: input.status ?? "AVAILABLE",
+    photos: ["/images/bodo-language-textbooks.jpg"],
+    meetupSpot: "Library entrance",
+  } });
+  listingIds.push(listing.id);
+  return listing;
+}
+
+describe("Member listing APIs with PostgreSQL", () => {
+  beforeAll(async () => {
+    if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
+    for (const [slug, name] of [[`a-${runId}`, "North College"], [`b-${runId}`, "South College"]] as const) {
+      const college = await prisma.college.create({ data: { name, slug, city: "Kathmandu", status: "ACTIVE" } });
+      collegeIds.push(college.id);
+      if (slug.startsWith("a-")) collegeA = college; else collegeB = college;
+    }
+    memberA = await prisma.user.create({ data: { name: "Asha Seller", email: `seller-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id, departmentBatch: "Computing / 2026" } });
+    const memberB = await prisma.user.create({ data: { name: "Bikash Seller", email: `seller-b-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeB.id } });
+    bookCategory = await prisma.category.create({ data: { name: `Books ${runId}`, slug: `books-${runId}`, collegeId: collegeA.id } });
+    const electronics = await prisma.category.create({ data: { name: `Electronics ${runId}`, slug: `electronics-${runId}`, collegeId: collegeA.id } });
+    matchingListing = await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: bookCategory.id, title: `Physics textbook ${runId}`, price: 1200 });
+    await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: electronics.id, title: `Physics calculator ${runId}`, price: 900 });
+    await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: bookCategory.id, title: `Physics reference ${runId}`, price: 2500 });
+    await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: bookCategory.id, title: `Pending physics book ${runId}`, price: 1000, status: "PENDING" });
+    foreignListing = await createListing({ collegeId: collegeB.id, sellerId: memberB.id, categoryId: (await prisma.category.create({ data: { name: `Books B ${runId}`, slug: `books-b-${runId}`, collegeId: collegeB.id } })).id, title: `Physics textbook foreign ${runId}`, price: 1000 });
+  });
+
+  beforeEach(() => { sessionState.current = { user: { id: memberA.id, role: "MEMBER", collegeId: collegeA.id } }; });
+  afterAll(async () => {
+    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
+    await prisma.user.deleteMany({ where: { collegeId: { in: collegeIds } } });
+    await prisma.category.deleteMany({ where: { collegeId: { in: collegeIds } } });
+    await prisma.college.deleteMany({ where: { id: { in: collegeIds } } });
+    await prisma.$disconnect();
+  });
+
+  it("requires an approved Member session", async () => {
+    sessionState.current = null;
+    expect((await getBrowse(new Request("http://localhost/api/listings"))).status).toBe(401);
+  });
+
+  it("returns only this College's Available Listings matching every filter", async () => {
+    const url = new URL("http://localhost/api/listings");
+    url.searchParams.set("q", "Physics");
+    url.searchParams.set("category", bookCategory.id);
+    url.searchParams.set("condition", "GOOD");
+    url.searchParams.set("minPrice", "1000");
+    url.searchParams.set("maxPrice", "1500");
+    const response = await getBrowse(new Request(url));
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.listings.map((listing: { id: string }) => listing.id)).toEqual([matchingListing.id]);
+    expect(payload.categories.map((category: { id: string }) => category.id)).toContain(bookCategory.id);
+  });
+
+  it("does not show or fetch another College's Listing", async () => {
+    const response = await getBrowse(new Request("http://localhost/api/listings"));
+    expect((await response.json()).listings.map((listing: { id: string }) => listing.id)).not.toContain(foreignListing.id);
+    const foreignDetail = await getDetail(new Request(`http://localhost/api/listings/${foreignListing.id}`), foreignListing.id);
+    expect(foreignDetail.status).toBe(404);
+  });
+
+  it("returns detail fields for a Listing in the Member's College", async () => {
+    const response = await getDetail(new Request(`http://localhost/api/listings/${matchingListing.id}`), matchingListing.id);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ listing: {
+      id: matchingListing.id,
+      photos: ["/images/bodo-language-textbooks.jpg"],
+      price: 1200,
+      meetupSpot: "Library entrance",
+      seller: { name: "Asha Seller", departmentBatch: "Computing / 2026" },
+      category: { name: bookCategory.name },
+    } });
+  });
+});

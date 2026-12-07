@@ -27,6 +27,22 @@ enum UserStatus {
   SUSPENDED
 }
 
+enum ListingCondition {
+  NEW
+  LIKE_NEW
+  GOOD
+  FAIR
+}
+
+enum ListingStatus {
+  PENDING
+  AVAILABLE
+  RESERVED
+  SOLD
+  REJECTED
+  REMOVED
+}
+
 model College {
   id        String        @id @default(cuid())
   name      String
@@ -36,6 +52,8 @@ model College {
   statusReason String?
   createdAt DateTime      @default(now())
   admins    User[]
+  categories Category[]
+  listings  Listing[]
 }
 
 model User {
@@ -50,8 +68,44 @@ model User {
   departmentBatch String?
   collegeId    String?
   college      College?   @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  listings     Listing[]  @relation("ListingSeller")
   createdAt    DateTime   @default(now())
 
   @@index([collegeId, status])
   @@unique([collegeId, studentId])
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String
+  collegeId String?
+  college   College?  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  listings  Listing[]
+  createdAt DateTime  @default(now())
+
+  @@unique([collegeId, slug])
+  @@index([collegeId, name])
+}
+
+model Listing {
+  id           String           @id @default(cuid())
+  title        String
+  description  String
+  price        Int
+  condition    ListingCondition
+  status       ListingStatus    @default(PENDING)
+  photos       String[]         @default([])
+  meetupSpot   String?
+  collegeId    String
+  college      College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  sellerId     String
+  seller       User             @relation("ListingSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([collegeId, status, createdAt])
+  @@index([collegeId, categoryId, condition, price])
 }

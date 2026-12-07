@@ -1,0 +1,19 @@
+import Link from "next/link";
+import { SiteWordmark } from "@/components/site-wordmark";
+import { ListingBrowser } from "@/components/listing-browser";
+
+export default function BrowsePage() {
+  return (
+    <main className="browse-page">
+      <header className="browse-header">
+        <SiteWordmark />
+        <nav aria-label="Marketplace navigation"><Link href="/">Home</Link><Link href="/login">Account</Link></nav>
+      </header>
+      <section className="browse-content" aria-labelledby="browse-title">
+        <p className="section-kicker">YOUR COLLEGE MARKET</p>
+        <div className="browse-heading"><div><h1 id="browse-title">Good finds,<br />close by.</h1><p>Browse what your College community is passing on.</p></div><span aria-hidden="true" className="browse-spark">↗</span></div>
+        <ListingBrowser />
+      </section>
+    </main>
+  );
+}

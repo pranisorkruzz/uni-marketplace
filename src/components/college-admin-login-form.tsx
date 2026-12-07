@@ -50,7 +50,7 @@ export function CollegeAdminLoginForm() {
         setResult({ error: "Email or password is incorrect." });
         return;
       }
-      router.push(data.role === "PLATFORM_ADMIN" ? "/platform-admin" : data.role === "MEMBER" ? "/" : "/college-admin");
+      router.push(data.role === "PLATFORM_ADMIN" ? "/platform-admin" : data.role === "MEMBER" ? "/browse" : "/college-admin");
     } catch {
       setResult({ error: "We couldn't reach the server. Check your connection and try again." });
     } finally {
