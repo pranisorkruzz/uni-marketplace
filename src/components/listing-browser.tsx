@@ -4,7 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import type { ListingCondition } from "@/generated/prisma/client";
-import { listingConditionLabels } from "@/lib/listing-format";
+import { formatListingPrice, listingConditionLabels } from "@/lib/listing-format";
+import { ListingNotice } from "@/components/listing-notice";
 
 type Category = { id: string; name: string };
 type ListingSummary = {
@@ -14,10 +15,8 @@ type ListingSummary = {
   condition: ListingCondition;
   photos: string[];
   category: Category;
-  seller: { name: string };
+  member: { name: string };
 };
-
-const money = (price: number) => `NPR ${price.toLocaleString("en-NP")}`;
 
 export function ListingBrowser() {
   const [categories, setCategories] = useState<Category[]>([]);
@@ -73,16 +72,16 @@ export function ListingBrowser() {
       <form className="listing-filters" onSubmit={applyFilters}>
         <label className="listing-search">Search Listings<input name="q" type="search" placeholder="Try “textbook” or “bike”" value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label>
         <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}><option value="">All Categories</option>{categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-        <label>Condition<select value={condition} onChange={(event) => setCondition(event.target.value)}><option value="">Any condition</option><option value="NEW">New</option><option value="LIKE_NEW">Like New</option><option value="GOOD">Good</option><option value="FAIR">Fair</option></select></label>
+        <label>Condition<select value={condition} onChange={(event) => setCondition(event.target.value)}><option value="">Any condition</option>{Object.entries(listingConditionLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
         <fieldset><legend>Price (NPR)</legend><label><span className="sr-only">Minimum price</span><input min="0" type="number" inputMode="numeric" placeholder="Min" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} /></label><span aria-hidden="true">–</span><label><span className="sr-only">Maximum price</span><input min="0" type="number" inputMode="numeric" placeholder="Max" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label></fieldset>
         <button className="button button-small" type="submit">Find Listings <span aria-hidden="true">↗</span></button>
       </form>
-      {error && <div className="listing-notice" role="alert"><p>{error}</p>{unauthorized && <Link className="button button-small" href="/login">Log in as a Member</Link>}</div>}
+      {error && <ListingNotice message={error} unauthorized={unauthorized} />}
       {loading && <p className="listing-status" role="status">Finding good things…</p>}
       {!loading && !error && listings.length === 0 && <div className="listing-empty"><p className="section-kicker">NOTHING ON THE BOARD YET</p><h2>Try another search.</h2><p>Adjust a filter or check back when your College adds more Listings.</p></div>}
       {!loading && !error && listings.length > 0 && <div className="listing-grid" aria-live="polite">{listings.map((listing) => <Link className="browse-listing-card" href={`/listings/${listing.id}`} key={listing.id}>
         {listing.photos[0] ? <Image src={listing.photos[0]} alt={listing.title} width={1280} height={960} /> : <div className="listing-photo-placeholder" aria-hidden="true">CM</div>}
-        <div className="browse-listing-copy"><span className="listing-category-label">{listing.category.name}</span><h2>{listing.title}</h2><p>{listingConditionLabels[listing.condition]} <span aria-hidden="true">·</span> {listing.seller.name}</p><strong>{money(listing.price)}</strong></div>
+        <div className="browse-listing-copy"><span className="listing-category-label">{listing.category.name}</span><h2>{listing.title}</h2><p>{listingConditionLabels[listing.condition]} <span aria-hidden="true">·</span> {listing.member.name}</p><strong>{formatListingPrice(listing.price)}</strong></div>
       </Link>)}</div>}
     </>
   );

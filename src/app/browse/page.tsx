@@ -7,7 +7,7 @@ export default function BrowsePage() {
     <main className="browse-page">
       <header className="browse-header">
         <SiteWordmark />
-        <nav aria-label="Marketplace navigation"><Link href="/">Home</Link><Link href="/login">Account</Link></nav>
+        <nav aria-label="Marketplace navigation"><Link href="/">Home</Link><Link href="/login">Sign in</Link></nav>
       </header>
       <section className="browse-content" aria-labelledby="browse-title">
         <p className="section-kicker">YOUR COLLEGE MARKET</p>

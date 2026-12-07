@@ -5,7 +5,8 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { SiteWordmark } from "@/components/site-wordmark";
 import type { ListingCondition } from "@/generated/prisma/client";
-import { listingConditionLabels } from "@/lib/listing-format";
+import { formatListingPrice, listingConditionLabels } from "@/lib/listing-format";
+import { ListingNotice } from "@/components/listing-notice";
 
 type Listing = {
   id: string;
@@ -16,7 +17,7 @@ type Listing = {
   photos: string[];
   meetupSpot: string | null;
   category: { id: string; name: string };
-  seller: { name: string; departmentBatch: string | null };
+  member: { name: string; departmentBatch: string | null };
 };
 export function ListingDetail({ listingId }: { listingId: string }) {
   const [listing, setListing] = useState<Listing | null>(null);
@@ -43,7 +44,7 @@ export function ListingDetail({ listingId }: { listingId: string }) {
     <header className="browse-header"><SiteWordmark /><nav aria-label="Marketplace navigation"><Link href="/browse">Browse Listings</Link><Link href="/">Home</Link></nav></header>
     <section className="listing-detail-content">
       <Link className="back-to-market" href="/browse">← All Listings</Link>
-      {error && <div className="listing-notice" role="alert"><p>{error}</p>{unauthorized && <Link className="button button-small" href="/login">Log in as a Member</Link>}</div>}
+      {error && <ListingNotice message={error} unauthorized={unauthorized} />}
       {!listing && !error && <p className="listing-status" role="status">Loading Listing…</p>}
       {listing && <div className="listing-detail-layout">
         <div className="listing-gallery">
@@ -53,10 +54,10 @@ export function ListingDetail({ listingId }: { listingId: string }) {
         <article className="listing-detail-copy">
           <p className="section-kicker">{listing.category.name} <span aria-hidden="true">·</span> {listingConditionLabels[listing.condition]}</p>
           <h1>{listing.title}</h1>
-          <p className="listing-detail-price">NPR {listing.price.toLocaleString("en-NP")}</p>
+          <p className="listing-detail-price">{formatListingPrice(listing.price)}</p>
           <div className="listing-description"><h2>About this Listing</h2><p>{listing.description}</p></div>
-          {listing.meetupSpot && <div className="listing-meetup"><span>Suggested campus meetup</span><strong>{listing.meetupSpot}</strong></div>}
-          <div className="listing-seller"><span>Listed by</span><strong>{listing.seller.name}</strong>{listing.seller.departmentBatch && <p>{listing.seller.departmentBatch}</p>}</div>
+          {listing.meetupSpot && <div className="listing-meetup"><span>Suggested meetup spot</span><strong>{listing.meetupSpot}</strong></div>}
+          <div className="listing-seller"><span>Listed by</span><strong>{listing.member.name}</strong>{listing.member.departmentBatch && <p>{listing.member.departmentBatch}</p>}</div>
         </article>
       </div>}
     </section>

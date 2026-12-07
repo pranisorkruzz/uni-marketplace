@@ -55,7 +55,7 @@ export default function Home() {
         <div className="steps">
           <article className="step step-one"><h3 data-reveal>List what you’re done with.</h3><p data-reveal>Books, bikes, dorm finds. Give good things another go.</p></article>
           <article className="step step-two"><h3 data-reveal>Find what your week needs.</h3><p data-reveal>Browse listings shared by people from your own College.</p></article>
-          <article className="step step-three"><h3 data-reveal>Meet up. Pass it on.</h3><p data-reveal>Message the seller and arrange an easy campus handoff.</p></article>
+          <article className="step step-three"><h3 data-reveal>Meet up. Pass it on.</h3><p data-reveal>Message the Member and arrange an easy in-person handoff.</p></article>
           <article className="step step-four"><h3 data-reveal>Keep good things moving.</h3><p data-reveal>Each College has its own market, kept safe by its College Admin.</p></article>
         </div>
       </section>

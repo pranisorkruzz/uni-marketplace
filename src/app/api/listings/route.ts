@@ -1,13 +1,13 @@
 import { auth } from "@/auth";
 import { ListingCondition, ListingStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireMember } from "@/lib/member-access";
 
 const conditions = Object.values(ListingCondition);
 
 export const GET = auth(async (request) => {
-  const member = request.auth?.user;
-  if (!member) return Response.json({ error: "Sign in to browse Listings." }, { status: 401 });
-  if (member.role !== "MEMBER" || !member.collegeId) return Response.json({ error: "Member access is required." }, { status: 403 });
+  const member = requireMember(request.auth?.user, "Sign in to browse Listings.");
+  if (member instanceof Response) return member;
 
   const params = new URL(request.url).searchParams;
   const query = params.get("q")?.trim() ?? "";
@@ -22,7 +22,12 @@ export const GET = auth(async (request) => {
 
   const [categories, listings] = await Promise.all([
     prisma.category.findMany({
-      where: { OR: [{ collegeId: null }, { collegeId: member.collegeId }] },
+      where: {
+        OR: [
+          { collegeId: null },
+          { collegeId: member.collegeId, listings: { some: { collegeId: member.collegeId, status: ListingStatus.AVAILABLE } } },
+        ],
+      },
       orderBy: [{ name: "asc" }],
       select: { id: true, name: true },
     }),
@@ -45,7 +50,7 @@ export const GET = auth(async (request) => {
     }),
   ]);
 
-  return Response.json({ categories, listings });
+  return Response.json({ categories, listings: listings.map(({ seller, ...listing }) => ({ ...listing, member: seller })) });
 });
 
 function readPrice(value: string | null): number | undefined | false {

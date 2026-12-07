@@ -6,3 +6,5 @@ export const listingConditionLabels: Record<ListingCondition, string> = {
   GOOD: "Good",
   FAIR: "Fair",
 };
+
+export const formatListingPrice = (price: number) => `NPR ${price.toLocaleString("en-NP")}`;

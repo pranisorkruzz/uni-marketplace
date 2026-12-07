@@ -1,11 +1,11 @@
 import { auth } from "@/auth";
 import { ListingStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { requireMember } from "@/lib/member-access";
 
 export const GET = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
-  const member = request.auth?.user;
-  if (!member) return Response.json({ error: "Sign in to view this Listing." }, { status: 401 });
-  if (member.role !== "MEMBER" || !member.collegeId) return Response.json({ error: "Member access is required." }, { status: 403 });
+  const member = requireMember(request.auth?.user, "Sign in to view this Listing.");
+  if (member instanceof Response) return member;
 
   const { id } = await context.params;
   const listing = await prisma.listing.findFirst({
@@ -17,5 +17,6 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
     },
   });
   if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
-  return Response.json({ listing });
+  const { seller, ...listingDetails } = listing;
+  return Response.json({ listing: { ...listingDetails, member: seller } });
 });

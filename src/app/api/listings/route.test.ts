@@ -78,6 +78,34 @@ describe("Member listing APIs with PostgreSQL", () => {
     expect((await getBrowse(new Request("http://localhost/api/listings"))).status).toBe(401);
   });
 
+  it("rejects non-Member sessions", async () => {
+    sessionState.current = { user: { id: memberA.id, role: "COLLEGE_ADMIN", collegeId: collegeA.id } };
+    expect((await getBrowse(new Request("http://localhost/api/listings"))).status).toBe(403);
+  });
+
+  it("shows college Categories in filters only after an Available Listing is approved", async () => {
+    const pendingOnly = await prisma.category.create({ data: { name: `Pending ${runId}`, slug: `pending-${runId}`, collegeId: collegeA.id } });
+    const rejectedOnly = await prisma.category.create({ data: { name: `Rejected ${runId}`, slug: `rejected-${runId}`, collegeId: collegeA.id } });
+    const approvedLater = await prisma.category.create({ data: { name: `Approved ${runId}`, slug: `approved-${runId}`, collegeId: collegeA.id } });
+    await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: pendingOnly.id, title: `Pending category listing ${runId}`, price: 100, status: "PENDING" });
+    const rejected = await prisma.listing.create({ data: {
+      collegeId: collegeA.id, sellerId: memberA.id, categoryId: rejectedOnly.id,
+      title: `Rejected category listing ${runId}`, description: "Rejected test Listing", price: 100,
+      condition: "GOOD", status: "REJECTED", photos: [],
+    } });
+    listingIds.push(rejected.id);
+
+    const beforeApproval = await (await getBrowse(new Request("http://localhost/api/listings"))).json();
+    const beforeIds = beforeApproval.categories.map((item: { id: string }) => item.id);
+    expect(beforeIds).not.toContain(pendingOnly.id);
+    expect(beforeIds).not.toContain(rejectedOnly.id);
+    expect(beforeIds).not.toContain(approvedLater.id);
+
+    await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: approvedLater.id, title: `Approved category listing ${runId}`, price: 100 });
+    const afterApproval = await (await getBrowse(new Request("http://localhost/api/listings"))).json();
+    expect(afterApproval.categories.map((item: { id: string }) => item.id)).toContain(approvedLater.id);
+  });
+
   it("returns only this College's Available Listings matching every filter", async () => {
     const url = new URL("http://localhost/api/listings");
     url.searchParams.set("q", "Physics");
@@ -107,7 +135,7 @@ describe("Member listing APIs with PostgreSQL", () => {
       photos: ["/images/bodo-language-textbooks.jpg"],
       price: 1200,
       meetupSpot: "Library entrance",
-      seller: { name: "Asha Seller", departmentBatch: "Computing / 2026" },
+      member: { name: "Asha Seller", departmentBatch: "Computing / 2026" },
       category: { name: bookCategory.name },
     } });
   });
