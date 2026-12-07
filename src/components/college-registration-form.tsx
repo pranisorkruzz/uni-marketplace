@@ -28,14 +28,16 @@ const fields: { name: Field; label: string; type: string; autoComplete?: string;
 export function CollegeRegistrationForm() {
   const router = useRouter();
   const [values, setValues] = useState(initialValues);
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   function update(field: Field, value: string) {
+    if (field === "slug") setSlugManuallyEdited(true);
     setValues((current) => {
       const next = { ...current, [field]: value };
-      if (field === "collegeName" && !current.slug) {
+      if (field === "collegeName" && !slugManuallyEdited) {
         next.slug = value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       }
       return next;
