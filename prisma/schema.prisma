@@ -32,7 +32,8 @@ model College {
   name      String
   slug      String        @unique
   city      String
-  status    CollegeStatus @default(PENDING)
+  status       CollegeStatus @default(PENDING)
+  statusReason String?
   createdAt DateTime      @default(now())
   admins    User[]
 }
@@ -44,8 +45,8 @@ model User {
   passwordHash String
   role         UserRole   @default(COLLEGE_ADMIN)
   status       UserStatus @default(PENDING)
-  collegeId    String
-  college      College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  collegeId    String?
+  college      College?   @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   createdAt    DateTime   @default(now())
 
   @@index([collegeId, status])

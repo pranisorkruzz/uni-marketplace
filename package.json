@@ -11,7 +11,8 @@
     "test": "dotenv -e .env.test -- vitest run",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:migrate:test": "dotenv -e .env.test -- prisma migrate deploy"
+    "db:migrate:test": "dotenv -e .env.test -- prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -19,6 +20,7 @@
     "bcryptjs": "^3.0.2",
     "dotenv-cli": "^11.1.0",
     "next": "16.5.0",
+    "next-auth": "^5.0.0-beta.32",
     "pg": "^8.23.1",
     "react": "19.1.1",
     "react-dom": "19.1.1",
@@ -35,6 +37,7 @@
     "eslint-config-next": "16.5.0",
     "prisma": "^7.10.1",
     "tailwindcss": "^4.1.17",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },

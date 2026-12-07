@@ -1,14 +1,18 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { signIn } from "next-auth/react";
+import { useRouter } from "next/navigation";
 
 type LoginResult = {
   error?: string;
-  status?: "PENDING" | "REJECTED";
+  status?: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED";
   collegeName?: string;
+  reason?: string;
 };
 
 export function CollegeAdminLoginForm() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [result, setResult] = useState<LoginResult | null>(null);
@@ -25,7 +29,27 @@ export function CollegeAdminLoginForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      setResult(await response.json());
+      let data: LoginResult & { role?: "COLLEGE_ADMIN" | "PLATFORM_ADMIN" };
+      try {
+        data = await response.json();
+      } catch {
+        setResult({ error: "The login service returned an unexpected response. Please try again." });
+        return;
+      }
+      if (data.status && data.status !== "ACTIVE") {
+        setResult(data);
+        return;
+      }
+      if (!response.ok) {
+        setResult(data);
+        return;
+      }
+      const login = await signIn("credentials", { email, password, redirect: false });
+      if (login?.error) {
+        setResult({ error: "Email or password is incorrect." });
+        return;
+      }
+      router.push(data.role === "PLATFORM_ADMIN" ? "/platform-admin" : "/college-admin");
     } catch {
       setResult({ error: "We couldn't reach the server. Check your connection and try again." });
     } finally {
@@ -35,8 +59,10 @@ export function CollegeAdminLoginForm() {
 
   const statusMessage = result?.status === "PENDING"
     ? `The application for ${result.collegeName} is still under review. You can log in after a Platform Admin approves the College.`
-    : result?.status === "REJECTED"
-      ? `The application for ${result.collegeName} was rejected. Contact the Campus Market team if you think this is a mistake.`
+      : result?.status === "REJECTED"
+      ? `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team if you think this is a mistake."}`
+      : result?.status === "SUSPENDED"
+      ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}`
       : result?.error;
 
   return (
@@ -51,7 +77,7 @@ export function CollegeAdminLoginForm() {
       </div>
       {statusMessage && <p className={`form-server-error${result?.status ? " status-message" : ""}`} role="alert" aria-live="polite">{statusMessage}</p>}
       <button className="button button-dark form-submit" type="submit" disabled={submitting}>
-        {submitting ? "Checking your account…" : "Log in"}<span aria-hidden="true">↗</span>
+        {submitting ? "Checking your login…" : "Log in"}<span aria-hidden="true">↗</span>
       </button>
     </form>
   );

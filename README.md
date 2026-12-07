@@ -7,10 +7,12 @@ A college-by-college marketplace built with Next.js, TypeScript, Tailwind CSS, P
 1. Install dependencies with `npm install`.
 2. Start PostgreSQL in Postgres.app.
 3. Copy `.env.example` to `.env` and set `DATABASE_URL` to your local PostgreSQL username, password if needed, and `campus_marketplace_dev` database.
-4. Run `npm run db:generate` and `npm run db:migrate`.
-5. Start the app with `npm run dev` and open `http://localhost:3000`.
+4. Set `AUTH_SECRET` to the output of `npx auth secret` in `.env`.
+5. Run `npm run db:generate` and `npm run db:migrate`.
+6. Set `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD` (at least 12 characters), and optionally `PLATFORM_ADMIN_NAME` in `.env`, then run `npm run db:seed`.
+7. Start the app with `npm run dev` and open `http://localhost:3000`.
 
-The first browser flow is College registration. Each application creates a pending College and its initial pending College Admin together. College Admin passwords are hashed before storage. Platform Admin approval and member sign-up are built in later tickets.
+College registration creates a pending College and its initial pending College Admin together. Admins log in at `/login`. The seeded Platform Admin can review all College applications at `/platform-admin`, approve pending applications, or reject and suspend Colleges with an optional reason. Approval activates the College and its initial College Admin together. College Admin access is blocked if either the College or admin is inactive.
 
 ## Registration integration tests
 
