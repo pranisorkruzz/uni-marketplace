@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** completed
 
-- [ ] Visiting the root URL renders the branded cobalt-blue and electric-lime landing page with navigation to register a **College**, sign up as a **Member**, or log in
-- [ ] Submitting the **College** registration form creates a `Pending` **College** and its initial `Pending` **College Admin** in local PostgreSQL
-- [ ] Duplicate **College** slugs or duplicate **College Admin** emails return a clear validation error without creating partial records
-- [ ] Submitting valid registration details redirects to a clear pending-approval confirmation screen
-- [ ] Integration tests verify **College** registration persistence and duplicate-input rejection against a test PostgreSQL database
+- [x] Visiting the root URL renders the branded cobalt-blue and electric-lime landing page with navigation to register a **College**, sign up as a **Member**, or log in
+- [x] Submitting the **College** registration form creates a `Pending` **College** and its initial `Pending` **College Admin** in local PostgreSQL
+- [x] Duplicate **College** slugs or duplicate **College Admin** emails return a clear validation error without creating partial records
+- [x] Submitting valid registration details redirects to a clear pending-approval confirmation screen
+- [x] Integration tests verify **College** registration persistence and duplicate-input rejection against a test PostgreSQL database

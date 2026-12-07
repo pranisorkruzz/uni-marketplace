@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CollegeStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum UserRole {
+  PLATFORM_ADMIN
+  COLLEGE_ADMIN
+  MEMBER
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+model College {
+  id        String        @id @default(cuid())
+  name      String
+  slug      String        @unique
+  city      String
+  status    CollegeStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  admins    User[]
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  role         UserRole   @default(COLLEGE_ADMIN)
+  status       UserStatus @default(PENDING)
+  collegeId    String
+  college      College    @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@index([collegeId, status])
+}
