@@ -1,0 +1,3 @@
+# Local Disk Image Uploads and Polling-Based Messaging
+
+Because this is a local college project running against a local Postgres.app database without cloud hosting, **Listing** photos are stored in the project's `public/uploads/` directory with their paths and order persisted in PostgreSQL, rather than using cloud blob storage or storing raw binary `BYTEA` blobs in the database. **Conversations** and **Messages** use lightweight ~3-second polling inside Next.js instead of a separate WebSocket server, and online payment integrations (eSewa/Khalti) are intentionally omitted in favor of in-person campus meetups.
