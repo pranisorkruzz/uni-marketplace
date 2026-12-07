@@ -1,9 +1,9 @@
+import { auth } from "@/auth";
 import { CollegeStatus, UserStatus } from "@/generated/prisma/client";
-import { isPlatformAdmin } from "@/lib/platform-admin";
 import { prisma } from "@/lib/prisma";
 
-export async function GET() {
-  if (!(await isPlatformAdmin())) return Response.json({ error: "Forbidden." }, { status: 403 });
+export const GET = auth(async (request) => {
+  if (request.auth?.user.role !== "PLATFORM_ADMIN") return Response.json({ error: "Forbidden." }, { status: 403 });
   const colleges = await prisma.college.findMany({
     orderBy: [{ createdAt: "desc" }],
     select: {
@@ -12,10 +12,10 @@ export async function GET() {
     },
   });
   return Response.json({ colleges });
-}
+});
 
-export async function PATCH(request: Request) {
-  if (!(await isPlatformAdmin())) return Response.json({ error: "Forbidden." }, { status: 403 });
+export const PATCH = auth(async (request) => {
+  if (request.auth?.user.role !== "PLATFORM_ADMIN") return Response.json({ error: "Forbidden." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Send a valid request." }, { status: 400 }); }
   if (!body || typeof body !== "object" || !("collegeId" in body) || !("action" in body)) {
@@ -46,4 +46,4 @@ export async function PATCH(request: Request) {
     throw error;
   }
   return Response.json({ status, statusReason: reason || null });
-}
+});
