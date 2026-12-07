@@ -3,19 +3,20 @@
 import Link from "next/link";
 import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
+import type { ListingCondition } from "@/generated/prisma/client";
+import { listingConditionLabels } from "@/lib/listing-format";
 
 type Category = { id: string; name: string };
 type ListingSummary = {
   id: string;
   title: string;
   price: number;
-  condition: "NEW" | "LIKE_NEW" | "GOOD" | "FAIR";
+  condition: ListingCondition;
   photos: string[];
   category: Category;
   seller: { name: string };
 };
 
-const conditionLabels: Record<ListingSummary["condition"], string> = { NEW: "New", LIKE_NEW: "Like New", GOOD: "Good", FAIR: "Fair" };
 const money = (price: number) => `NPR ${price.toLocaleString("en-NP")}`;
 
 export function ListingBrowser() {
@@ -81,7 +82,7 @@ export function ListingBrowser() {
       {!loading && !error && listings.length === 0 && <div className="listing-empty"><p className="section-kicker">NOTHING ON THE BOARD YET</p><h2>Try another search.</h2><p>Adjust a filter or check back when your College adds more Listings.</p></div>}
       {!loading && !error && listings.length > 0 && <div className="listing-grid" aria-live="polite">{listings.map((listing) => <Link className="browse-listing-card" href={`/listings/${listing.id}`} key={listing.id}>
         {listing.photos[0] ? <Image src={listing.photos[0]} alt={listing.title} width={1280} height={960} /> : <div className="listing-photo-placeholder" aria-hidden="true">CM</div>}
-        <div className="browse-listing-copy"><span className="listing-category-label">{listing.category.name}</span><h2>{listing.title}</h2><p>{conditionLabels[listing.condition]} <span aria-hidden="true">·</span> {listing.seller.name}</p><strong>{money(listing.price)}</strong></div>
+        <div className="browse-listing-copy"><span className="listing-category-label">{listing.category.name}</span><h2>{listing.title}</h2><p>{listingConditionLabels[listing.condition]} <span aria-hidden="true">·</span> {listing.seller.name}</p><strong>{money(listing.price)}</strong></div>
       </Link>)}</div>}
     </>
   );

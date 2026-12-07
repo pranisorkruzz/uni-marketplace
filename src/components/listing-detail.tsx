@@ -4,20 +4,20 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { SiteWordmark } from "@/components/site-wordmark";
+import type { ListingCondition } from "@/generated/prisma/client";
+import { listingConditionLabels } from "@/lib/listing-format";
 
 type Listing = {
   id: string;
   title: string;
   description: string;
   price: number;
-  condition: "NEW" | "LIKE_NEW" | "GOOD" | "FAIR";
+  condition: ListingCondition;
   photos: string[];
   meetupSpot: string | null;
   category: { id: string; name: string };
   seller: { name: string; departmentBatch: string | null };
 };
-const conditionLabels: Record<Listing["condition"], string> = { NEW: "New", LIKE_NEW: "Like New", GOOD: "Good", FAIR: "Fair" };
-
 export function ListingDetail({ listingId }: { listingId: string }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState(0);
@@ -51,7 +51,7 @@ export function ListingDetail({ listingId }: { listingId: string }) {
           {listing.photos.length > 1 && <div className="listing-thumbnails" aria-label="Listing photos">{listing.photos.map((photo, index) => <button type="button" aria-label={`Show photo ${index + 1}`} aria-pressed={selectedPhoto === index} key={`${photo}-${index}`} onClick={() => setSelectedPhoto(index)}><Image src={photo} alt="" width={200} height={200} /></button>)}</div>}
         </div>
         <article className="listing-detail-copy">
-          <p className="section-kicker">{listing.category.name} <span aria-hidden="true">·</span> {conditionLabels[listing.condition]}</p>
+          <p className="section-kicker">{listing.category.name} <span aria-hidden="true">·</span> {listingConditionLabels[listing.condition]}</p>
           <h1>{listing.title}</h1>
           <p className="listing-detail-price">NPR {listing.price.toLocaleString("en-NP")}</p>
           <div className="listing-description"><h2>About this Listing</h2><p>{listing.description}</p></div>
