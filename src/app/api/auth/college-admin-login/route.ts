@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     user = await prisma.user.findUnique({
       where: { email },
       select: {
-        passwordHash: true, role: true, status: true,
+        passwordHash: true, role: true, status: true, statusReason: true,
         college: { select: { id: true, name: true, status: true, statusReason: true } },
       },
     });
@@ -39,6 +39,10 @@ export async function POST(request: Request) {
 
   if (user.role === "PLATFORM_ADMIN" && user.status === "ACTIVE") {
     return Response.json({ role: user.role, status: user.status });
+  }
+  if (user.role === "MEMBER" && user.college?.status === "ACTIVE") {
+    if (user.status !== "ACTIVE") return Response.json({ status: user.status, reason: user.statusReason }, { status: 403 });
+    return Response.json({ role: user.role, status: "ACTIVE" });
   }
   if (user.role !== "COLLEGE_ADMIN" || !user.college) return invalidCredentials();
 

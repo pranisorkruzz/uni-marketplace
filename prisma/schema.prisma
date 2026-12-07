@@ -45,9 +45,13 @@ model User {
   passwordHash String
   role         UserRole   @default(COLLEGE_ADMIN)
   status       UserStatus @default(PENDING)
+  statusReason String?
+  studentId    String?
+  departmentBatch String?
   collegeId    String?
   college      College?   @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   createdAt    DateTime   @default(now())
 
   @@index([collegeId, status])
+  @@unique([collegeId, studentId])
 }

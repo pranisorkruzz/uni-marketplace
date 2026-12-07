@@ -1,0 +1,90 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { hash } from "bcryptjs";
+
+const sessionState = vi.hoisted(() => ({ current: null as { user: { id: string; role: string; collegeId: string | null } } | null }));
+vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof sessionState.current }) => unknown) => async (request: Request) => handler(Object.assign(request, { auth: sessionState.current })) }));
+
+import { GET, PATCH } from "./route";
+import { POST as checkLogin } from "../../auth/college-admin-login/route";
+import { POST as addAdmin } from "../admins/route";
+import { prisma } from "@/lib/prisma";
+import { POST as registerMember } from "../../members/register/route";
+
+const runId = randomUUID().slice(0, 8);
+let collegeA: { id: string; slug: string };
+let collegeB: { id: string; slug: string };
+let adminA: { id: string };
+let adminB: { id: string };
+const cleanupCollegeIds: string[] = [];
+const emails: string[] = [];
+
+function request(body?: unknown) { return new Request("http://localhost/api/college-admin/members", { method: body ? "PATCH" : "GET", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); }
+const context = { params: Promise.resolve({}) };
+const get = (req: Request) => GET(req as never, context) as Promise<Response>;
+const patchMember = (req: Request) => PATCH(req as never, context) as Promise<Response>;
+const postAdmin = (req: Request) => addAdmin(req as never, context) as Promise<Response>;
+async function signup(collegeId: string, tag: string) {
+  const email = `${tag}-${runId}@example.edu.np`; emails.push(email);
+  const response = await registerMember(new Request("http://localhost/api/members/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: `Member ${tag}`, email, password: "secure-member-password", collegeId, studentId: `student-${tag}-${runId}`, departmentBatch: "Computing / 2026" }) }));
+  expect(response.status).toBe(201);
+  return prisma.user.findUniqueOrThrow({ where: { email } });
+}
+async function login(email: string) { return checkLogin(new Request("http://localhost/api/auth/college-admin-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "secure-member-password" }) })); }
+
+describe("College Admin Member API with PostgreSQL", () => {
+  beforeAll(async () => {
+    if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
+    for (const [tag, name] of [["a", "North College"], ["b", "South College"]] as const) {
+      const slug = `${tag}-${runId}`;
+      const college = await prisma.college.create({ data: { name, slug, city: "Kathmandu", status: "ACTIVE" } });
+      cleanupCollegeIds.push(college.id);
+      const admin = await prisma.user.create({ data: { name: `Admin ${tag}`, email: `admin-${tag}-${runId}@example.edu.np`, passwordHash: await hash("secure-admin-password", 4), role: "COLLEGE_ADMIN", status: "ACTIVE", collegeId: college.id } });
+      emails.push(admin.email);
+      if (tag === "a") { collegeA = college; adminA = admin; } else { collegeB = college; adminB = admin; }
+    }
+  });
+  beforeEach(() => { sessionState.current = { user: { id: adminA.id, role: "COLLEGE_ADMIN", collegeId: collegeA.id } }; });
+  afterAll(async () => { await prisma.user.deleteMany({ where: { email: { in: emails } } }); await prisma.college.deleteMany({ where: { id: { in: cleanupCollegeIds } } }); await prisma.$disconnect(); });
+
+  it("lists only this College's pending and active Members", async () => {
+    const own = await signup(collegeA.id, "own");
+    const foreign = await signup(collegeB.id, "foreign");
+    await prisma.user.update({ where: { id: foreign.id }, data: { status: "ACTIVE" } });
+    const response = await get(request());
+    const payload = await response.json();
+    expect(payload.members.map((member: { id: string }) => member.id)).toContain(own.id);
+    expect(payload.members.map((member: { id: string }) => member.id)).not.toContain(foreign.id);
+  });
+
+  it("supports approve, reject with reason, and suspend transitions", async () => {
+    const toApprove = await signup(collegeA.id, "approve");
+    expect((await login(toApprove.email)).status).toBe(403);
+    expect((await (await login(toApprove.email)).json()).status).toBe("PENDING");
+    expect((await patchMember(request({ memberId: toApprove.id, action: "APPROVE" }))).status).toBe(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: toApprove.id } })).status).toBe("ACTIVE");
+    expect((await login(toApprove.email)).status).toBe(200);
+    const toReject = await signup(collegeA.id, "reject");
+    await patchMember(request({ memberId: toReject.id, action: "REJECT", reason: "Could not verify Student ID" }));
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: toReject.id } })).toMatchObject({ status: "REJECTED", statusReason: "Could not verify Student ID" });
+    expect(await (await login(toReject.email)).json()).toMatchObject({ status: "REJECTED", reason: "Could not verify Student ID" });
+    await patchMember(request({ memberId: toApprove.id, action: "SUSPEND", reason: "Policy violation" }));
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: toApprove.id } })).toMatchObject({ status: "SUSPENDED", statusReason: "Policy violation" });
+    expect(await (await login(toApprove.email)).json()).toMatchObject({ status: "SUSPENDED", reason: "Policy violation" });
+  });
+
+  it("does not let a College Admin act on another College's Member", async () => {
+    sessionState.current = { user: { id: adminB.id, role: "COLLEGE_ADMIN", collegeId: collegeB.id } };
+    const outsider = await signup(collegeA.id, "isolated");
+    const response = await patchMember(request({ memberId: outsider.id, action: "APPROVE" }));
+    expect(response.status).toBe(404);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: outsider.id } })).status).toBe("PENDING");
+  });
+
+  it("adds another active College Admin within the signed-in College", async () => {
+    const email = `additional-${runId}@example.edu.np`; emails.push(email);
+    const response = await postAdmin(new Request("http://localhost/api/college-admin/admins", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Additional Admin", email, password: "secure-additional-password" }) }));
+    expect(response.status).toBe(201);
+    expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({ role: "COLLEGE_ADMIN", status: "ACTIVE", collegeId: collegeA.id });
+  });
+});

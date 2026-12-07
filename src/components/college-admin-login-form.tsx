@@ -9,6 +9,7 @@ type LoginResult = {
   status?: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED";
   collegeName?: string;
   reason?: string;
+  role?: "COLLEGE_ADMIN" | "PLATFORM_ADMIN" | "MEMBER";
 };
 
 export function CollegeAdminLoginForm() {
@@ -29,7 +30,7 @@ export function CollegeAdminLoginForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      let data: LoginResult & { role?: "COLLEGE_ADMIN" | "PLATFORM_ADMIN" };
+      let data: LoginResult;
       try {
         data = await response.json();
       } catch {
@@ -49,7 +50,7 @@ export function CollegeAdminLoginForm() {
         setResult({ error: "Email or password is incorrect." });
         return;
       }
-      router.push(data.role === "PLATFORM_ADMIN" ? "/platform-admin" : "/college-admin");
+      router.push(data.role === "PLATFORM_ADMIN" ? "/platform-admin" : data.role === "MEMBER" ? "/" : "/college-admin");
     } catch {
       setResult({ error: "We couldn't reach the server. Check your connection and try again." });
     } finally {
@@ -58,17 +59,17 @@ export function CollegeAdminLoginForm() {
   }
 
   const statusMessage = result?.status === "PENDING"
-    ? `The application for ${result.collegeName} is still under review. You can log in after a Platform Admin approves the College.`
+    ? result.collegeName ? `The application for ${result.collegeName} is still under review. You can log in after a Platform Admin approves the College.` : "Your Member registration is waiting for review by your College Admin."
       : result?.status === "REJECTED"
-      ? `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team if you think this is a mistake."}`
+      ? result.collegeName ? `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team if you think this is a mistake."}` : `Your Member registration was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin if you think this is a mistake."}`
       : result?.status === "SUSPENDED"
-      ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}`
+      ? result.collegeName ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member account is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin for details."}`
       : result?.error;
 
   return (
     <form className="login-form" onSubmit={submit}>
       <div className="field">
-        <label htmlFor="login-email">College Admin email<span aria-hidden="true">*</span></label>
+        <label htmlFor="login-email">Email<span aria-hidden="true">*</span></label>
         <input id="login-email" name="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
       </div>
       <div className="field">

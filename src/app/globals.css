@@ -150,6 +150,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .field label { display: flex; gap: 5px; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
 .field label span { color: #a92313; }
 .field input { width: 100%; min-height: 50px; padding: 0 13px; border: 1px solid #b7bdc7; border-radius: 2px; background: white; color: var(--ink); font-size: 16px; }
+.field select { width: 100%; min-height: 50px; padding: 0 13px; border: 1px solid #b7bdc7; border-radius: 2px; background: white; color: var(--ink); font-size: 16px; }
 .field input[aria-invalid="true"] { border-color: #b72b18; }
 .slug-control { display: flex; min-height: 50px; align-items: center; border: 1px solid #b7bdc7; background: white; }
 .slug-control:focus-within { outline: 3px solid #ff4a26; outline-offset: 3px; }
@@ -185,6 +186,8 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .login-form .status-message { padding: 14px 16px; border-left: 3px solid var(--blue); background: #f0f3fa; color: var(--ink); }
 .simple-page section > p.login-register { margin-top: 24px; font-size: 15px; }
 .login-register a { color: var(--blue); font-weight: 700; text-underline-offset: 3px; }
+.admin-inline-form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.admin-inline-form input { flex: 1 1 190px; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid #b7bdc7; background: white; }
 .simple-page > a:last-child { align-self: flex-start; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
 
 @media (min-width: 1200px) { .hero-copy { min-height: 600px; } }

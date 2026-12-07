@@ -29,8 +29,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
         const passwordMatches = await compare(password, user?.passwordHash ?? dummyPasswordHash);
         if (!user || !passwordMatches || user.status !== "ACTIVE") return null;
-        if (user.role === "COLLEGE_ADMIN" && user.college?.status !== "ACTIVE") return null;
-        if (user.role !== "COLLEGE_ADMIN" && user.role !== "PLATFORM_ADMIN") return null;
+        if ((user.role === "COLLEGE_ADMIN" || user.role === "MEMBER") && user.college?.status !== "ACTIVE") return null;
+        if (user.role !== "COLLEGE_ADMIN" && user.role !== "PLATFORM_ADMIN" && user.role !== "MEMBER") return null;
 
         return {
           id: user.id,
