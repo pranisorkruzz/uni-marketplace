@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MotionEffects } from "@/components/motion-effects";
+import { SiteWordmark } from "@/components/site-wordmark";
 
 const sampleListings = [
   { title: "Books for the next semester", price: "PREVIEW · Rs. 1,200", category: "BOOKS", image: "/images/bodo-language-textbooks.jpg", alt: "A selection of textbooks in Assamese", tilt: "tilt-left" },
@@ -14,7 +15,7 @@ export default function Home() {
       <MotionEffects />
       <section className="hero" aria-labelledby="hero-title">
         <header className="site-header page-gutter">
-          <Link className="wordmark" href="/" aria-label="Campus Market home"><span className="brand-mark">C</span> CAMPUS<br />MARKET</Link>
+          <SiteWordmark />
           <nav className="main-nav" aria-label="Main navigation">
             <a href="#how-it-works">How it works</a>
             <a href="#market-board">The market</a>
@@ -65,7 +66,7 @@ export default function Home() {
         <div className="market-cta"><Link className="button button-dark" data-reveal href="/register/college">Register your College <span aria-hidden="true">↗</span></Link><p data-reveal>It takes a few minutes to apply. A Platform Admin reviews every new College.</p></div>
       </section>
 
-      <footer className="site-footer"><Link className="wordmark footer-wordmark" href="/"><span className="brand-mark">C</span> CAMPUS<br />MARKET</Link><p>A campus-sized market.<br />A little closer to home.</p><div><Link href="/register/college">Register a College</Link><Link href="/register/member">Member sign up</Link><Link href="/login">Log in</Link></div><span className="footer-credit">A market for your campus · © 2026</span><p className="photo-credits">Preview photos: <a href="https://commons.wikimedia.org/wiki/File:Bodo_language_textbooks.jpg">Bodo language textbooks</a> by SlowPhoton (<a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>); <a href="https://commons.wikimedia.org/wiki/File:Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg">parked bicycle</a> by Basile Morin (<a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>); <a href="https://commons.wikimedia.org/wiki/File:Bose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones_with_Carry_Case.jpg">Bose headphones</a> by Florian Fuchs (<a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>); <a href="https://commons.wikimedia.org/wiki/File:Plecak_Hiker_50_L_HiMountain.jpg">Hiker backpack</a> by WrS.tm.pl (CC0). Photos via Wikimedia Commons.</p></footer>
+      <footer className="site-footer"><SiteWordmark className="footer-wordmark" /><p>A campus-sized market.<br />A little closer to home.</p><div><Link href="/register/college">Register a College</Link><Link href="/register/member">Member sign up</Link><Link href="/login">Log in</Link></div><span className="footer-credit">A market for your campus · © 2026</span><p className="photo-credits">Preview photos: <a href="https://commons.wikimedia.org/wiki/File:Bodo_language_textbooks.jpg">Bodo language textbooks</a> by SlowPhoton (<a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>); <a href="https://commons.wikimedia.org/wiki/File:Parked_bicycle_with_graffitied_building_facade_and_doors_in_Amsterdam.jpg">parked bicycle</a> by Basile Morin (<a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>); <a href="https://commons.wikimedia.org/wiki/File:Bose_QuietComfort_25_Acoustic_Noise_Cancelling_Headphones_with_Carry_Case.jpg">Bose headphones</a> by Florian Fuchs (<a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>); <a href="https://commons.wikimedia.org/wiki/File:Plecak_Hiker_50_L_HiMountain.jpg">Hiker backpack</a> by WrS.tm.pl (CC0). Photos via Wikimedia Commons.</p></footer>
     </main>
   );
 }
