@@ -11,16 +11,16 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
 
   const { id } = await context.params;
   const listing = await prisma.listing.findFirst({
-    where: { id, collegeId: member.collegeId, status: ListingStatus.AVAILABLE },
+    where: { id, collegeId: member.collegeId, status: { in: [ListingStatus.AVAILABLE, ListingStatus.RESERVED] } },
     select: {
       id: true, title: true, description: true, price: true, condition: true, photos: true, meetupSpot: true,
       category: { select: { id: true, name: true } },
-      seller: { select: { name: true, departmentBatch: true } },
+      seller: { select: { id: true, name: true, departmentBatch: true } },
     },
   });
   if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
   const { seller: memberDetails, ...listingDetails } = listing;
-  return Response.json({ listing: { ...listingDetails, member: memberDetails } });
+  return Response.json({ listing: { ...listingDetails, member: memberDetails, currentMemberId: member.id } });
 });
 
 export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {

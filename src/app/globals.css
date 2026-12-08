@@ -244,6 +244,37 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .listing-meetup span, .listing-seller > span { color: var(--muted); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
 .listing-seller strong, .listing-meetup strong { font-size: 18px; }
 .listing-seller p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.listing-contact { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--line); background: white; }
+.listing-contact h2 { margin: 0; font-size: 20px; }
+.quick-replies { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick-replies button, .listing-contact form button, .message-composer button { min-height: 42px; padding: 9px 14px; border: 0; background: var(--blue); color: white; font: inherit; font-weight: 800; cursor: pointer; }
+.quick-replies button { border: 1px solid var(--blue); background: white; color: var(--blue); }
+.listing-contact button:disabled, .message-composer button:disabled { opacity: .55; cursor: wait; }
+.listing-contact form, .message-composer { display: grid; gap: 9px; }
+.listing-contact label, .message-composer label { color: var(--muted); font-size: 13px; font-weight: 800; }
+.listing-contact textarea, .message-composer textarea { min-height: 96px; padding: 11px; border: 1px solid #b7bdc7; font: inherit; resize: vertical; }
+.messages-page { min-height: 100vh; }
+.conversation-inbox { margin-top: 54px; }
+.conversation-inbox > h1, .conversation-thread-heading h1 { margin: 10px 0 28px; font-size: clamp(42px, 6vw, 68px); line-height: .95; letter-spacing: -.06em; }
+.conversation-list { display: grid; gap: 10px; margin-top: 24px; }
+.conversation-card { display: flex; min-height: 112px; gap: 16px; align-items: center; padding: 10px; border: 1px solid var(--line); background: white; color: var(--ink); text-decoration: none; }
+.conversation-card:hover { border-color: var(--blue); }
+.conversation-card > img, .conversation-thumbnail { width: 112px; height: 92px; flex: none; object-fit: cover; background: #e8ebef; }
+.conversation-thumbnail { display: grid; place-items: center; color: var(--blue); font-weight: 900; }
+.conversation-card-copy { display: grid; min-width: 0; gap: 5px; }
+.conversation-card-copy strong { font-size: 18px; }
+.conversation-card-copy > span { overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-thread { max-width: 860px; margin: 42px auto 80px; padding: 0 var(--gutter); }
+.conversation-thread-heading { margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.conversation-thread-heading h1 { margin-bottom: 12px; }
+.conversation-thread-heading > a { color: var(--blue); font-weight: 800; }
+.message-list { display: grid; gap: 10px; min-height: 240px; max-height: min(58vh, 680px); overflow-y: auto; padding: 18px 0; }
+.message-bubble { width: fit-content; max-width: min(80%, 580px); padding: 12px 15px; background: white; border: 1px solid var(--line); }
+.message-bubble p { margin: 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-bubble time { display: block; margin-top: 7px; color: var(--muted); font-size: 11px; }
+.message-own { justify-self: end; border-color: var(--blue); background: #edf2ff; }
+.message-composer { padding-top: 16px; border-top: 1px solid var(--line); }
+.message-composer button { justify-self: end; }
 .management-content { max-width: 900px; margin: 60px auto; }
 .management-content > h1 { margin: 12px 0; font-size: clamp(48px, 8vw, 82px); line-height: .9; letter-spacing: -.07em; }
 .management-content > p:not(.section-kicker) { color: var(--muted); line-height: 1.5; }
@@ -279,6 +310,8 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
   .listing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .listing-detail-layout { grid-template-columns: 1fr; }
   .listing-main-photo { height: min(75vw, 590px); }
+  .conversation-thread { margin-top: 28px; }
+  .conversation-card > img, .conversation-thumbnail { width: 82px; height: 78px; }
 }
 @media (max-width: 600px) {
   :root { --gutter: 20px; }
