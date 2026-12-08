@@ -68,6 +68,13 @@ describe("listing submission, moderation, and seller lifecycle", () => {
     expect(feed.categories.map((item: { name: string }) => item.name)).toContain(`Custom ${runId}`);
   });
 
+  it("blocks a Member whose account or College is no longer active", async () => {
+    await prisma.user.update({ where: { id: member.id }, data: { status: "SUSPENDED" } });
+    const response = await get(createListing, new Request("http://localhost/api/my-listings", { method: "POST", body: new FormData() }));
+    expect(response.status).toBe(403);
+    await prisma.user.update({ where: { id: member.id }, data: { status: "ACTIVE" } });
+  });
+
   it("lets the College Admin reject with a reason and the owner edit and resubmit", async () => {
     const created = await get(createListing, new Request("http://localhost/api/my-listings", { method: "POST", body: listingForm() }));
     const { listing } = await created.json(); listingIds.push(listing.id);
@@ -76,6 +83,7 @@ describe("listing submission, moderation, and seller lifecycle", () => {
     expect((await get(adminQueue, new Request("http://localhost/api/college-admin/listings"))).status).toBe(200);
     const rejected = await get(reviewListing, new Request("http://localhost/api/college-admin/listings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ listingId: listing.id, action: "REJECT", reason: "Add a clearer description." }) }));
     expect(rejected.status).toBe(200);
+    expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ status: "REJECTED", reviewReason: "Add a clearer description." });
     sessionState.current = { user: { id: member.id, role: "MEMBER", collegeId: college.id } };
     const edit = listingForm(); edit.set("title", `Lamp updated ${runId}`);
     const resubmitted = await patchListing(new Request(`http://localhost/api/listings/${listing.id}`, { method: "PATCH", body: edit }), listing.id);
@@ -91,8 +99,11 @@ describe("listing submission, moderation, and seller lifecycle", () => {
       return patchListing(request, item.id);
     };
     expect((await update("RESERVED")).status).toBe(200);
+    expect(await prisma.listing.findUnique({ where: { id: item.id } })).toMatchObject({ status: "RESERVED" });
     expect((await update("SOLD")).status).toBe(200);
+    expect(await prisma.listing.findUnique({ where: { id: item.id } })).toMatchObject({ status: "SOLD" });
     expect((await update("REMOVED")).status).toBe(200);
+    expect(await prisma.listing.findUnique({ where: { id: item.id } })).toMatchObject({ status: "REMOVED" });
     expect((await update("AVAILABLE")).status).toBe(200);
   });
 });

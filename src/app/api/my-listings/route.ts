@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { ListingCondition, ListingStatus } from "@/generated/prisma/client";
-import { requireMember } from "@/lib/member-access";
+import { isActiveMember, requireMember } from "@/lib/member-access";
 import { prisma } from "@/lib/prisma";
 import { saveListingPhotos } from "@/lib/listing-upload";
 import { z } from "zod";
@@ -10,6 +10,7 @@ const schema = z.object({ title: z.string().trim().min(3).max(120), description:
 export const GET = auth(async (request) => {
   const member = requireMember(request.auth?.user, "Sign in to manage Listings.");
   if (member instanceof Response) return member;
+  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const [listings, categories] = await Promise.all([
     prisma.listing.findMany({ where: { sellerId: member.id, collegeId: member.collegeId }, orderBy: { updatedAt: "desc" }, include: { category: { select: { id: true, name: true } } } }),
     prisma.category.findMany({ where: { OR: [{ collegeId: null }, { collegeId: member.collegeId }] }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
@@ -20,6 +21,7 @@ export const GET = auth(async (request) => {
 export const POST = auth(async (request) => {
   const member = requireMember(request.auth?.user, "Sign in to post a Listing.");
   if (member instanceof Response) return member;
+  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const form = await request.formData();
   const parsed = schema.safeParse(Object.fromEntries(["title", "description", "price", "condition", "categoryId", "categoryName", "meetupSpot"].map((key) => [key, form.get(key) ?? undefined])));
   if (!parsed.success) return Response.json({ error: "Check the Listing details and try again." }, { status: 400 });

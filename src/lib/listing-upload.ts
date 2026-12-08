@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -12,17 +12,29 @@ const formats = [
 export async function saveListingPhotos(entries: FormDataEntryValue[]): Promise<string[] | Response> {
   const files = entries.filter((entry): entry is File => entry instanceof File && entry.size > 0);
   if (files.length < 1 || files.length > 5) return Response.json({ error: "Upload between 1 and 5 photos." }, { status: 400 });
-  const directory = path.join(process.cwd(), "public", "uploads", "listings");
-  await mkdir(directory, { recursive: true });
-  const urls: string[] = [];
+  const validated: { bytes: Buffer; extension: string }[] = [];
   for (const file of files) {
     if (file.size > MAX_PHOTO_BYTES) return Response.json({ error: "Each photo must be 5 MB or smaller." }, { status: 400 });
     const bytes = Buffer.from(await file.arrayBuffer());
     const format = formats.find((candidate) => candidate.mime === file.type && candidate.signature(bytes));
     if (!format) return Response.json({ error: "Use JPEG, PNG, or WebP photos." }, { status: 400 });
-    const filename = `${randomUUID()}.${format.extension}`;
-    await writeFile(path.join(directory, filename), bytes, { flag: "wx" });
-    urls.push(`/uploads/listings/${filename}`);
+    validated.push({ bytes, extension: format.extension });
+  }
+  const directory = path.join(process.cwd(), "public", "uploads", "listings");
+  await mkdir(directory, { recursive: true });
+  const urls: string[] = [];
+  const filePaths: string[] = [];
+  try {
+    for (const { bytes, extension } of validated) {
+      const filename = `${randomUUID()}.${extension}`;
+      const filePath = path.join(directory, filename);
+      await writeFile(filePath, bytes, { flag: "wx" });
+      filePaths.push(filePath);
+      urls.push(`/uploads/listings/${filename}`);
+    }
+  } catch (error) {
+    await Promise.all(filePaths.map((filePath) => unlink(filePath).catch(() => undefined)));
+    throw error;
   }
   return urls;
 }

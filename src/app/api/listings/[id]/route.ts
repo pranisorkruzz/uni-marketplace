@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { ListingCondition, ListingStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireMember } from "@/lib/member-access";
+import { isActiveMember, requireMember } from "@/lib/member-access";
 import { saveListingPhotos } from "@/lib/listing-upload";
 import { resolveCategory } from "@/app/api/my-listings/route";
 import { z } from "zod";
@@ -27,6 +27,7 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
 export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
   const member = requireMember(request.auth?.user, "Sign in to manage Listings.");
   if (member instanceof Response) return member;
+  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const { id } = await context.params;
   const current = await prisma.listing.findFirst({ where: { id, sellerId: member.id, collegeId: member.collegeId } });
   if (!current) return Response.json({ error: "Listing not found." }, { status: 404 });
