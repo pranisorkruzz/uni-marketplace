@@ -28,6 +28,17 @@ export async function POST(request: Request) {
     return Response.json({ member: user }, { status: 201 });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+      const removedByEmail = await prisma.user.findUnique({ where: { email: data.email }, select: { status: true } });
+      if (removedByEmail?.status === "REMOVED") {
+        return Response.json({ error: "This email has been removed by the admins." }, { status: 403 });
+      }
+      const removedByStudentId = await prisma.user.findUnique({
+        where: { collegeId_studentId: { collegeId: college.id, studentId: data.studentId } },
+        select: { status: true },
+      });
+      if (removedByStudentId?.status === "REMOVED") {
+        return Response.json({ error: "This Student ID has been removed by the admins." }, { status: 403 });
+      }
       return Response.json({ error: "This email or ID is already in use." }, { status: 409 });
     }
     console.error("Member registration failed", error);

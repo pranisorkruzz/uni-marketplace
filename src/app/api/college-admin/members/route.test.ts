@@ -127,4 +127,39 @@ describe("College Admin Member API with PostgreSQL", () => {
     const forbiddenResponse = await postAdmin(new Request("http://localhost/api/college-admin/admins", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Unauthorized Admin", email: `unauthorized-${runId}@example.edu.np`, password: "secure-additional-password" }) }));
     expect(forbiddenResponse.status).toBe(403);
   });
+
+  it("tells removed Members their email or Student ID was removed by admins on re-signup", async () => {
+    const created = await signup(collegeA.id, "removed");
+    await prisma.user.update({ where: { id: created.id }, data: { status: "REMOVED" } });
+
+    const emailRetry = await registerMember(new Request("http://localhost/api/members/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Removed Member",
+        email: created.email,
+        password: "secure-member-password",
+        collegeId: collegeA.id,
+        studentId: `new-student-${runId}`,
+        departmentBatch: "Computing / 2026",
+      }),
+    }));
+    expect(emailRetry.status).toBe(403);
+    expect(await emailRetry.json()).toMatchObject({ error: "This email has been removed by the admins." });
+
+    const studentIdRetry = await registerMember(new Request("http://localhost/api/members/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Removed Member",
+        email: `fresh-${runId}@example.edu.np`,
+        password: "secure-member-password",
+        collegeId: collegeA.id,
+        studentId: created.studentId,
+        departmentBatch: "Computing / 2026",
+      }),
+    }));
+    expect(studentIdRetry.status).toBe(403);
+    expect(await studentIdRetry.json()).toMatchObject({ error: "This Student ID has been removed by the admins." });
+  });
 });
