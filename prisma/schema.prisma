@@ -97,6 +97,7 @@ model Listing {
   status       ListingStatus    @default(PENDING)
   photos       String[]         @default([])
   meetupSpot   String?
+  reviewReason String?
   collegeId    String
   college      College          @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   sellerId     String

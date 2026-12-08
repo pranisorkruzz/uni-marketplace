@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { SiteWordmark } from "@/components/site-wordmark";
 import { ListingBrowser } from "@/components/listing-browser";
+import { auth } from "@/auth";
 
-export default function BrowsePage() {
+export default async function BrowsePage() {
+  const session = await auth();
   return (
     <main className="browse-page">
       <header className="browse-header">
         <SiteWordmark />
-        <nav aria-label="Marketplace navigation"><Link href="/">Home</Link><Link href="/login">Sign in</Link></nav>
+        <nav aria-label="Marketplace navigation"><Link href="/">Home</Link>{session?.user.role === "MEMBER" ? <><Link href="/my-listings">My Listings</Link><Link className="button button-small" href="/post-listing">Post Listing</Link></> : session?.user.role === "COLLEGE_ADMIN" ? <Link href="/college-admin">Admin queue</Link> : <Link href="/login">Sign in</Link>}</nav>
       </header>
       <section className="browse-content" aria-labelledby="browse-title">
         <p className="section-kicker">YOUR COLLEGE MARKET</p>
