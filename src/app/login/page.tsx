@@ -9,7 +9,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="simple-page">
       <SiteWordmark />
       <section>
-        <p className="section-kicker">CAMPUS MARKET ACCESS</p>
+        <p className="section-kicker">HANDOVER ACCESS</p>
         <h1>Welcome back.</h1>
         <p>Sign in as a Member or College Admin. Pending, rejected, or suspended access shows its current status. Platform Admins can also log in here.</p>
         {memberRegistered && <p className="registration-status" role="status">Your Member request was submitted. A College Admin must approve it before you can log in.</p>}

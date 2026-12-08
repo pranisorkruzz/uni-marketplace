@@ -1,4 +1,5 @@
 import { ListingCondition } from "@/generated/prisma/client";
+import { categorySlug } from "@/lib/category-admin";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 
@@ -46,8 +47,7 @@ export async function resolveCategory(collegeId: string, categoryId?: string, ca
   });
   if (existingByName) return { id: existingByName.id };
 
-  const slugBase =
-    name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "category";
+  const slugBase = categorySlug(name);
   const existingSlug = await prisma.category.findFirst({
     where: { collegeId, slug: slugBase },
     select: { id: true },

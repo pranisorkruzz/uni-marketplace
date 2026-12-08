@@ -11,7 +11,7 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
 
   const { id } = await context.params;
   const listing = await prisma.listing.findFirst({
-    where: { id, collegeId: member.collegeId, status: { in: [ListingStatus.AVAILABLE, ListingStatus.RESERVED] } },
+    where: { id, collegeId: member.collegeId, status: { in: [ListingStatus.AVAILABLE, ListingStatus.RESERVED] }, seller: { status: "ACTIVE" } },
     select: {
       id: true, title: true, description: true, price: true, condition: true, photos: true, meetupSpot: true,
       category: { select: { id: true, name: true } },

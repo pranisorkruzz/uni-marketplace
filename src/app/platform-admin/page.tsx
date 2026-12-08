@@ -1,10 +1,23 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { auth, signOut } from "@/auth";
-import { PlatformCollegeQueue } from "@/components/platform-college-queue";
+import { PlatformOverview } from "@/components/platform-admin-panels";
 
-export default async function PlatformAdminPage() {
-  const session = await auth();
-  if (session?.user.role !== "PLATFORM_ADMIN") redirect("/login");
-  return <main className="admin-page"><header className="admin-topbar"><Link className="wordmark" href="/">Campus Market</Link><form action={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}><button className="button button-dark button-small">Log out</button></form></header><PlatformCollegeQueue /></main>;
+const sections = [
+  { href: "/platform-admin/colleges", title: "College approvals", detail: "Review and manage College applications." },
+  { href: "/platform-admin/categories", title: "Categories", detail: "Manage the default Categories used across Colleges." },
+  { href: "/platform-admin/members", title: "Member moderation", detail: "Review Member status across Colleges." },
+  { href: "/platform-admin/listings", title: "Listing moderation", detail: "Review Listing details and photos across Colleges." },
+];
+
+export default function PlatformAdminPage() {
+  return <>
+    <PlatformOverview />
+    <section className="admin-queue platform-admin-shortcuts">
+      <div className="admin-queue-heading"><div><p className="section-kicker">ADMIN SECTIONS</p><h2>Go to a section</h2></div></div>
+      <div className="admin-section-links">
+        {sections.map((section) => <Link className="admin-section-link" href={section.href} key={section.href}>
+          <span>{section.title}</span><p>{section.detail}</p><span className="admin-section-arrow" aria-hidden="true">→</span>
+        </Link>)}
+      </div>
+    </section>
+  </>;
 }

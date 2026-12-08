@@ -1,25 +1,30 @@
 import { auth } from "@/auth";
 import { ListingStatus } from "@/generated/prisma/client";
-import { isActiveMember, requireMember } from "@/lib/member-access";
+import { requireActiveMember } from "@/lib/member-access";
+import { createConversationMessage } from "@/lib/conversation-message";
 import { prisma } from "@/lib/prisma";
 
 export const GET = auth(async (request) => {
-  const member = requireMember(request.auth?.user, "Sign in to view your Conversations.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to view your Conversations.");
   if (member instanceof Response) return member;
-  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const conversations = await prisma.conversation.findMany({
-    where: { OR: [{ buyerId: member.id }, { sellerId: member.id }], listing: { collegeId: member.collegeId } },
+    where: {
+      OR: [{ buyerId: member.id }, { sellerId: member.id }],
+      buyer: { status: "ACTIVE", role: "MEMBER", collegeId: member.collegeId },
+      seller: { status: "ACTIVE", role: "MEMBER", collegeId: member.collegeId },
+      listing: { collegeId: member.collegeId },
+    },
     orderBy: { updatedAt: "desc" },
     select: {
       id: true,
       listing: { select: { id: true, title: true, photos: true } },
       buyerId: true,
-      buyer: { select: { id: true, name: true, status: true } },
-      seller: { select: { id: true, name: true, status: true } },
+      buyer: { select: { id: true, name: true } },
+      seller: { select: { id: true, name: true } },
       messages: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { body: true, createdAt: true } },
     },
   });
-  return Response.json({ conversations: conversations.filter((item) => item.buyer.status === "ACTIVE" && item.seller.status === "ACTIVE").map(({ buyerId, buyer, seller, messages, ...conversation }) => ({
+  return Response.json({ conversations: conversations.map(({ buyerId, buyer, seller, messages, ...conversation }) => ({
     ...conversation,
     otherParticipant: buyerId === member.id ? seller : buyer,
     latestMessage: messages[0] ?? null,
@@ -27,9 +32,8 @@ export const GET = auth(async (request) => {
 });
 
 export const POST = auth(async (request) => {
-  const member = requireMember(request.auth?.user, "Sign in to message about a Listing.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to message about a Listing.");
   if (member instanceof Response) return member;
-  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Enter a Listing and Message." }, { status: 400 }); }
   if (!body || typeof body !== "object" || !("listingId" in body) || typeof body.listingId !== "string" || !("message" in body) || typeof body.message !== "string") return Response.json({ error: "Enter a Listing and Message." }, { status: 400 });
@@ -41,16 +45,17 @@ export const POST = auth(async (request) => {
   });
   if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
   if (listing.sellerId === member.id) return Response.json({ error: "You cannot start a Conversation on your own Listing." }, { status: 400 });
-  const conversation = await prisma.conversation.upsert({
-    where: { listingId_buyerId: { listingId: listing.id, buyerId: member.id } },
-    create: { listingId: listing.id, buyerId: member.id, sellerId: listing.sellerId },
-    update: {},
-    select: { id: true },
-  });
-  const message = await prisma.$transaction(async (tx) => {
-    const created = await tx.message.create({ data: { conversationId: conversation.id, senderId: member.id, body: messageText } });
-    await tx.conversation.update({ where: { id: conversation.id }, data: { updatedAt: created.createdAt } });
-    return created;
-  });
-  return Response.json({ conversation, message }, { status: 201 });
+  try {
+    const conversation = await prisma.conversation.upsert({
+      where: { listingId_buyerId: { listingId: listing.id, buyerId: member.id } },
+      create: { listingId: listing.id, buyerId: member.id, sellerId: listing.sellerId },
+      update: {},
+      select: { id: true },
+    });
+    const message = await createConversationMessage(conversation.id, member.id, messageText);
+    return Response.json({ conversation, message }, { status: 201 });
+  } catch (error) {
+    console.error("Failed to start Conversation:", error);
+    return Response.json({ error: "Message could not be sent." }, { status: 500 });
+  }
 });

@@ -5,10 +5,16 @@ export async function findMemberConversation(id: string, memberId: string, colle
     where: {
       id,
       OR: [{ buyerId: memberId }, { sellerId: memberId }],
-      buyer: { status: "ACTIVE", role: "MEMBER", collegeId },
-      seller: { status: "ACTIVE", role: "MEMBER", collegeId },
+      buyer: { status: "ACTIVE", role: "MEMBER", collegeId, college: { status: "ACTIVE" } },
+      seller: { status: "ACTIVE", role: "MEMBER", collegeId, college: { status: "ACTIVE" } },
       listing: { collegeId },
     },
-    select: { id: true, buyerId: true, sellerId: true },
+    select: {
+      id: true,
+      buyerId: true,
+      buyer: { select: { id: true, name: true } },
+      seller: { select: { id: true, name: true } },
+      listing: { select: { id: true, title: true, status: true } },
+    },
   });
 }

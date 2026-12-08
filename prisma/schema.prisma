@@ -25,6 +25,7 @@ enum UserStatus {
   ACTIVE
   REJECTED
   SUSPENDED
+  REMOVED
 }
 
 enum ListingCondition {
@@ -40,6 +41,7 @@ enum ListingStatus {
   RESERVED
   SOLD
   REJECTED
+  SUSPENDED
   REMOVED
 }
 

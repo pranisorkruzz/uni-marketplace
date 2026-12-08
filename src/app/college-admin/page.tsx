@@ -4,6 +4,7 @@ import { auth, signOut } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { MemberAdminPanel } from "@/components/member-admin-panel";
 import { ListingApprovalQueue } from "@/components/listing-management";
+import { CollegeCategoryManager } from "@/components/college-category-manager";
 
 export default async function CollegeAdminPage() {
   const session = await auth();
@@ -13,5 +14,24 @@ export default async function CollegeAdminPage() {
     select: { id: true },
   });
   if (!activeUser) redirect("/login");
-  return <main className="admin-page"><header className="admin-topbar"><Link className="wordmark" href="/">Campus Market</Link><form action={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}><button className="button button-dark button-small">Log out</button></form></header><section className="admin-queue"><p className="section-kicker">COLLEGE ADMIN</p><h1>Member approvals.</h1><p>Review account details for Members who belong to your College.</p></section><MemberAdminPanel /><section className="admin-queue"><p className="section-kicker">LISTING MODERATION</p><h1>Review Listings.</h1><ListingApprovalQueue /></section></main>;
+  return <main className="admin-page">
+    <header className="admin-topbar">
+      <Link className="wordmark" href="/">Handover</Link>
+      <form action={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}>
+        <button className="button button-dark button-small">Log out</button>
+      </form>
+    </header>
+    <section className="admin-queue">
+      <p className="section-kicker">COLLEGE ADMIN</p>
+      <h1>Member approvals.</h1>
+      <p>Review account details for Members who belong to your College.</p>
+    </section>
+    <MemberAdminPanel />
+    <section className="admin-queue">
+      <p className="section-kicker">LISTING MODERATION</p>
+      <h1>Review Listings.</h1>
+      <ListingApprovalQueue />
+    </section>
+    <CollegeCategoryManager />
+  </main>;
 }

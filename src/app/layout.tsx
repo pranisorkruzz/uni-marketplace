@@ -11,7 +11,7 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: "Campus Market — Good finds, close by",
+  title: "Handover — Good finds, close by",
   description: "A buy-and-sell marketplace built for your college community.",
 };
 

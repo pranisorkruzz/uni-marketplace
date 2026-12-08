@@ -35,6 +35,7 @@ export const GET = auth(async (request) => {
       where: {
         collegeId: member.collegeId,
         status: ListingStatus.AVAILABLE,
+        seller: { status: "ACTIVE" },
         ...(query ? { OR: [{ title: { contains: query, mode: "insensitive" as const } }, { description: { contains: query, mode: "insensitive" as const } }] } : {}),
         ...(categoryId ? { category: { id: categoryId, OR: [{ collegeId: null }, { collegeId: member.collegeId }] } } : {}),
         ...(condition ? { condition: condition as ListingCondition } : {}),

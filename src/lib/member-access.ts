@@ -17,3 +17,12 @@ export async function isActiveMember(id: string, collegeId: string): Promise<boo
   });
   return member !== null;
 }
+
+export async function requireActiveMember(user: MemberIdentity | undefined, signInMessage: string) {
+  const member = requireMember(user, signInMessage);
+  if (member instanceof Response) return member;
+  if (!await isActiveMember(member.id, member.collegeId)) {
+    return Response.json({ error: "Member access is required." }, { status: 403 });
+  }
+  return member;
+}

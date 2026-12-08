@@ -14,6 +14,8 @@ A college-by-college marketplace built with Next.js, TypeScript, Tailwind CSS, P
 
 College registration creates a pending College and its initial pending College Admin together. Admins log in at `/login`. The seeded Platform Admin can review all College applications at `/platform-admin`, approve pending applications, or reject and suspend Colleges with an optional reason. Approval activates the College and its initial College Admin together. College Admin access is blocked if either the College or admin is inactive.
 
+The Platform Admin dashboard also shows live counts of Colleges, Members, and Listings, manages the default global Categories, and can suspend or remove any Member and suspend or remove any Listing in any College. College Admins can remove active Listings in their own College and rename or delete their College's custom Categories from `/college-admin`.
+
 The seed also creates the demo Colleges, default Categories, and Available Listings. Browse at `/browse` after signing in with `demo-kathmandu@market.demo` or `demo-pokhara@market.demo`; both use the password set in `DEMO_MEMBER_PASSWORD`.
 
 ## Registration integration tests

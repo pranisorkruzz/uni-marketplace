@@ -89,15 +89,33 @@ export function MyListingsPanel() {
 
 export function ListingApprovalQueue() {
   const [listings, setListings] = useState<Listing[]>([]);
+  const [activeListings, setActiveListings] = useState<Listing[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  async function load() { const data = await readJson<{ listings: Listing[] }>(await fetch("/api/college-admin/listings"), "Listings could not be loaded."); setListings(data.listings); }
+  async function load() {
+    const data = await readJson<{ listings: Listing[]; activeListings?: Listing[] }>(await fetch("/api/college-admin/listings"), "Listings could not be loaded.");
+    setListings(data.listings);
+    setActiveListings(data.activeListings ?? []);
+  }
   useEffect(() => {
     void fetch("/api/college-admin/listings")
-      .then((response) => readJson<{ listings: Listing[] }>(response, "Listings could not be loaded."))
-      .then((data) => setListings(data.listings))
+      .then((response) => readJson<{ listings: Listing[]; activeListings?: Listing[] }>(response, "Listings could not be loaded."))
+      .then((data) => { setListings(data.listings); setActiveListings(data.activeListings ?? []); })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Listings could not be loaded."));
   }, []);
   async function review(listingId: string, action: "APPROVE" | "REJECT") { try { await readJson(await fetch("/api/college-admin/listings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ listingId, action, reason: reasons[listingId] }) }), "Listing review could not be saved."); setError(""); await load(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Listing review could not be saved."); } }
-  return <section className="listing-approval-queue"><h2>Pending Listings</h2>{error && <p role="alert">{error}</p>}{listings.length === 0 && <p>No Listings are waiting for review.</p>}{listings.map((listing) => <article className="managed-listing" key={listing.id}><div><h3>{listing.title}</h3><p>{listing.category.name} · {formatListingPrice(listing.price)} · {listing.condition}</p><p>{listing.description}</p><p>Member: {listing.member?.name ?? "Member"}</p>{listing.photos.map((photo) => <Image key={photo} src={photo} alt="Listing photo" width={120} height={100} />)}</div><label>Rejection reason<textarea value={reasons[listing.id] ?? ""} onChange={(event) => setReasons({ ...reasons, [listing.id]: event.target.value })} maxLength={500} /></label><div className="listing-status-actions"><button type="button" className="button button-small" onClick={() => void review(listing.id, "APPROVE")}>Approve</button><button type="button" className="button button-small button-dark" onClick={() => void review(listing.id, "REJECT")}>Reject</button></div></article>)}</section>;
+  async function remove(listingId: string) {
+    const reason = window.prompt("Removal reason (optional):", "");
+    if (reason === null) return;
+    try { await readJson(await fetch("/api/college-admin/listings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ listingId, action: "REMOVE", reason }) }), "Listing could not be removed."); setError(""); await load(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Listing could not be removed."); }
+  }
+  return <section className="listing-approval-queue">
+    <h2>Pending Listings</h2>
+    {error && <p role="alert">{error}</p>}
+    {listings.length === 0 && <p>No Listings are waiting for review.</p>}
+    {listings.map((listing) => <article className="managed-listing" key={listing.id}><div><h3>{listing.title}</h3><p>{listing.category.name} · {formatListingPrice(listing.price)} · {listing.condition}</p><p>{listing.description}</p><p>Member: {listing.member?.name ?? "Member"}</p>{listing.photos.map((photo) => <Image key={photo} src={photo} alt="Listing photo" width={120} height={100} />)}</div><label>Rejection reason<textarea value={reasons[listing.id] ?? ""} onChange={(event) => setReasons({ ...reasons, [listing.id]: event.target.value })} maxLength={500} /></label><div className="listing-status-actions"><button type="button" className="button button-small" onClick={() => void review(listing.id, "APPROVE")}>Approve</button><button type="button" className="button button-small button-dark" onClick={() => void review(listing.id, "REJECT")}>Reject</button></div></article>)}
+    <h2 className="listing-queue-subheading">Active Listings</h2>
+    {activeListings.length === 0 && <p>No active Listings to moderate.</p>}
+    {activeListings.map((listing) => <article className="managed-listing" key={listing.id}><div><p className="section-kicker">{listing.status}</p><h3>{listing.title}</h3><p>{listing.category.name} · {formatListingPrice(listing.price)} · {listing.condition}</p><p>Member: {listing.member?.name ?? "Member"}</p></div><div className="listing-status-actions"><span /> <button type="button" className="button button-small button-dark" onClick={() => void remove(listing.id)}>Remove Listing</button></div></article>)}
+  </section>;
 }

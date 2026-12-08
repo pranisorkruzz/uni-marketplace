@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 
 type LoginResult = {
   error?: string;
-  status?: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED";
+  status?: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED" | "REMOVED";
   collegeName?: string;
   reason?: string;
   role?: "COLLEGE_ADMIN" | "PLATFORM_ADMIN" | "MEMBER";
@@ -61,9 +61,11 @@ export function CollegeAdminLoginForm() {
   const statusMessage = result?.status === "PENDING"
     ? result.role === "MEMBER" ? result.collegeName ? `Your College, ${result.collegeName}, is still under review. Member access will open after approval.` : "Your Member registration is waiting for review by your College Admin." : `The application for ${result.collegeName} is still under review. You can log in after a Platform Admin approves the College.`
       : result?.status === "REJECTED"
-      ? result.role === "MEMBER" ? result.collegeName ? `Your College, ${result.collegeName}, was rejected, so Member access is unavailable.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member registration was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin if you think this is a mistake."}` : `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team if you think this is a mistake."}`
+      ? result.role === "MEMBER" ? result.collegeName ? `Your College, ${result.collegeName}, was rejected, so Member access is unavailable.${result.reason ? ` Reason: ${result.reason}` : " Contact the Handover team for details."}` : `Your Member registration was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin if you think this is a mistake."}` : `The application for ${result.collegeName} was rejected.${result.reason ? ` Reason: ${result.reason}` : " Contact the Handover team if you think this is a mistake."}`
       : result?.status === "SUSPENDED"
-      ? result.collegeName ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Campus Market team for details."}` : `Your Member profile is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin for details."}`
+      ? result.collegeName ? `The College ${result.collegeName} is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact the Handover team for details."}` : `Your Member profile is suspended.${result.reason ? ` Reason: ${result.reason}` : " Contact your College Admin for details."}`
+      : result?.status === "REMOVED"
+      ? `Your Member profile was removed from Handover.${result.reason ? ` Reason: ${result.reason}` : " Contact the Handover team if you think this is a mistake."}`
       : result?.error;
 
   return (

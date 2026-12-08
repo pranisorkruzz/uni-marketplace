@@ -5,6 +5,7 @@ const sessionState = vi.hoisted(() => ({ current: null as { user: { id: string; 
 vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof sessionState.current }, ...args: unknown[]) => unknown) => async (request: Request, ...args: unknown[]) => handler(Object.assign(request, { auth: sessionState.current }), ...args) }));
 
 import { GET, POST } from "./route";
+import { GET as getConversation } from "./[id]/route";
 import { GET as getMessages, POST as postMessage } from "./[id]/messages/route";
 import { prisma } from "@/lib/prisma";
 
@@ -13,13 +14,15 @@ let collegeA: { id: string };
 let collegeB: { id: string };
 let buyer: { id: string };
 let seller: { id: string };
+let thirdMember: { id: string };
 let foreignMember: { id: string };
 let ownListing: { id: string };
 let foreignListing: { id: string };
 const collegeIds: string[] = [];
 const listingIds: string[] = [];
 const conversationIds: string[] = [];
-const invoke = (handler: Function, request: Request, id?: string) => handler(request as never, ...(id ? [{ params: Promise.resolve({ id }) }] : [])) as Promise<Response>;
+type RouteHandler = (request: never, context: never) => unknown;
+const invoke = (handler: RouteHandler, request: Request, id?: string) => handler(request as never, (id ? { params: Promise.resolve({ id }) } : undefined) as never) as Promise<Response>;
 const request = (body: unknown) => new Request("http://localhost/api/conversations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 describe("Marketplace Conversations and Messages APIs with PostgreSQL", () => {
@@ -32,6 +35,7 @@ describe("Marketplace Conversations and Messages APIs with PostgreSQL", () => {
     }
     buyer = await prisma.user.create({ data: { name: "Buyer", email: `buyer-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
     seller = await prisma.user.create({ data: { name: "Seller", email: `seller-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
+    thirdMember = await prisma.user.create({ data: { name: "Third", email: `third-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
     foreignMember = await prisma.user.create({ data: { name: "Other", email: `other-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeB.id } });
     const categoryA = await prisma.category.create({ data: { name: `Books ${runId}`, slug: `books-${runId}`, collegeId: collegeA.id } });
     const categoryB = await prisma.category.create({ data: { name: `Books B ${runId}`, slug: `books-b-${runId}`, collegeId: collegeB.id } });
@@ -77,12 +81,63 @@ describe("Marketplace Conversations and Messages APIs with PostgreSQL", () => {
     expect((await invoke(POST, request({ listingId: foreignListing.id, message: "Hello" }))).status).toBe(404);
   });
 
-  it("allows only the conversation participants to read or send Messages", async () => {
+  it("serves Conversation details only to its participants", async () => {
     const started = await invoke(POST, request({ listingId: ownListing.id, message: "Hello" }));
     const { conversation } = await started.json();
     conversationIds.push(conversation.id);
-    sessionState.current = { user: { id: foreignMember.id, role: "MEMBER", collegeId: collegeB.id } };
+    const detail = await invoke(getConversation, new Request(`http://localhost/api/conversations/${conversation.id}`), conversation.id);
+    expect(detail.status).toBe(200);
+    expect((await detail.json()).conversation).toMatchObject({ listing: { title: "A book" }, otherParticipant: { name: "Seller" }, currentMemberId: buyer.id });
+    sessionState.current = { user: { id: seller.id, role: "MEMBER", collegeId: collegeA.id } };
+    expect((await invoke(getConversation, new Request(`http://localhost/api/conversations/${conversation.id}`), conversation.id)).status).toBe(200);
+  });
+
+  it("blocks a same-College Member who is not a participant", async () => {
+    const started = await invoke(POST, request({ listingId: ownListing.id, message: "Hello" }));
+    const { conversation } = await started.json();
+    conversationIds.push(conversation.id);
+    sessionState.current = { user: { id: thirdMember.id, role: "MEMBER", collegeId: collegeA.id } };
+    expect((await invoke(getConversation, new Request(`http://localhost/api/conversations/${conversation.id}`), conversation.id)).status).toBe(404);
     expect((await invoke(getMessages, new Request("http://localhost/messages"), conversation.id)).status).toBe(404);
     expect((await invoke(postMessage, request({ message: "Intruding" }), conversation.id)).status).toBe(404);
+  });
+
+  it("allows Messages on a Reserved Listing but blocks inactive ones", async () => {
+    const started = await invoke(POST, request({ listingId: ownListing.id, message: "Still available?" }));
+    const { conversation } = await started.json();
+    conversationIds.push(conversation.id);
+    await prisma.listing.update({ where: { id: ownListing.id }, data: { status: "RESERVED" } });
+    try {
+      expect((await invoke(postMessage, request({ message: "Can I pick it up tomorrow?" }), conversation.id)).status).toBe(201);
+    } finally {
+      await prisma.listing.update({ where: { id: ownListing.id }, data: { status: "SOLD" } });
+    }
+    try {
+      const reply = await invoke(postMessage, request({ message: "Following up" }), conversation.id);
+      expect(reply.status).toBe(400);
+      expect((await invoke(getMessages, new Request(`http://localhost/api/conversations/${conversation.id}/messages`), conversation.id)).status).toBe(200);
+    } finally {
+      await prisma.listing.update({ where: { id: ownListing.id }, data: { status: "AVAILABLE" } });
+    }
+  });
+
+  it("rejects suspended or pending Members and inactive Colleges", async () => {
+    await prisma.user.update({ where: { id: buyer.id }, data: { status: "SUSPENDED" } });
+    try {
+      expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
+    } finally {
+      await prisma.user.update({ where: { id: buyer.id }, data: { status: "PENDING" } });
+    }
+    try {
+      expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
+    } finally {
+      await prisma.user.update({ where: { id: buyer.id }, data: { status: "ACTIVE" } });
+    }
+    await prisma.college.update({ where: { id: collegeA.id }, data: { status: "PENDING" } });
+    try {
+      expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
+    } finally {
+      await prisma.college.update({ where: { id: collegeA.id }, data: { status: "ACTIVE" } });
+    }
   });
 });
