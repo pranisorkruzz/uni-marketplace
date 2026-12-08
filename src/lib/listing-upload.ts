@@ -38,3 +38,17 @@ export async function saveListingPhotos(entries: FormDataEntryValue[]): Promise<
   }
   return urls;
 }
+
+export async function removeListingPhotos(urls: string[]): Promise<void> {
+  const directory = path.join(process.cwd(), "public", "uploads", "listings");
+  const results = await Promise.allSettled(urls.map(async (url) => {
+    const match = /^\/uploads\/listings\/([\w-]+\.(?:jpg|png|webp))$/.exec(url);
+    if (!match) return;
+    await unlink(path.join(directory, match[1])).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+  }));
+  for (const result of results) {
+    if (result.status === "rejected") console.error("Could not remove an unused Listing photo.", result.reason);
+  }
+}

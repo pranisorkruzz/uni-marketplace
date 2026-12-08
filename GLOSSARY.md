@@ -21,7 +21,7 @@ A user belonging to a single **College** who can both publish **Listings** and p
 _Avoid_: User, student, account, buyer, seller
 
 **Listing**:
-An item posted for sale by a **Member** inside their **College**'s marketplace, which starts in a pending state and must be approved by a **College Admin** before appearing on the browse page.
+An offer posted by a **Member** inside their **College**'s marketplace, which starts in a pending state and must be approved by a **College Admin** before appearing on the browse page.
 _Avoid_: Product, item, post
 
 **Category**:

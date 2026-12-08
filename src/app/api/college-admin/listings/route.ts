@@ -7,7 +7,7 @@ export const GET = auth(async (request) => {
   const session = request.auth;
   if (!await isActiveCollegeAdmin(session)) return Response.json({ error: "Forbidden." }, { status: 403 });
   const listings = await prisma.listing.findMany({ where: { collegeId: session!.user.collegeId!, status: ListingStatus.PENDING }, orderBy: { createdAt: "asc" }, include: { category: { select: { name: true } }, seller: { select: { name: true, email: true } } } });
-  return Response.json({ listings });
+  return Response.json({ listings: listings.map(({ seller: member, ...listing }) => ({ ...listing, member })) });
 });
 
 export const PATCH = auth(async (request) => {
