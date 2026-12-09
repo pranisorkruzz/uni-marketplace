@@ -149,7 +149,6 @@ model Conversation {
   updatedAt DateTime @updatedAt
   safetyStatus ConversationSafetyStatus @default(NONE)
   safetyReason String?
-  safetySummary String?
   safetyUpdatedAt DateTime?
   safetyReporterId String?
   safetyReporter User? @relation("ConversationSafetyReporter", fields: [safetyReporterId], references: [id], onDelete: SetNull)
@@ -166,6 +165,14 @@ enum ConversationSafetyStatus {
   DISMISSED
 }
 
+enum MessageSafetyCategory {
+  OFF_PLATFORM_CONTACT
+  ABUSIVE_LANGUAGE
+  OFF_CAMPUS_MEETUP
+  SCAM_UNSAFE_REQUEST
+  USER_REPORTED
+}
+
 model Message {
   id             String       @id @default(cuid())
   conversationId String
@@ -174,8 +181,12 @@ model Message {
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
   body           String
   createdAt      DateTime     @default(now())
+  safetyCategory MessageSafetyCategory?
+  safetyReason   String?
+  safetyDismissedAt DateTime?
 
   @@index([conversationId, createdAt])
+  @@index([safetyCategory, safetyDismissedAt, createdAt])
 }
 
 model UserBlock {

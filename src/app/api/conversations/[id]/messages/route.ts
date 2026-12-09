@@ -1,10 +1,13 @@
 import { auth } from "@/auth";
+import { after } from "next/server";
 import { ListingStatus } from "@/generated/prisma/client";
 import { requireMember } from "@/lib/member-access";
 import { createConversationMessage } from "@/lib/conversation-message";
 import { findMemberConversation } from "@/lib/conversation-access";
 import { prisma } from "@/lib/prisma";
 import { isConversationBlocked, flagMessageForReview } from "@/lib/conversation-safety";
+
+export const maxDuration = 20;
 
 export const GET = auth(async (request, context: RouteContext<"/api/conversations/[id]/messages">) => {
   const member = requireMember(request.auth?.user, "Sign in to view Messages.");
@@ -39,7 +42,7 @@ export const POST = auth(async (request, context: RouteContext<"/api/conversatio
   if (!messageText || messageText.length > 2000) return Response.json({ error: "Messages must be between 1 and 2,000 characters." }, { status: 400 });
   try {
     const message = await createConversationMessage(id, member.id, messageText);
-    await flagMessageForReview(id, member.id, messageText);
+    after(() => flagMessageForReview(id, message.id, member.id, messageText).catch((error) => console.error("Message safety classification failed.", error)));
     return Response.json({ message }, { status: 201 });
   } catch (error) {
     console.error("Failed to send Message:", error);

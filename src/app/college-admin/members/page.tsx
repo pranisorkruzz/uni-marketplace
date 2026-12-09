@@ -1,4 +1,3 @@
-import { CollegeSafetyQueue } from "@/components/college-safety-queue";
 import { MemberAdminPanel } from "@/components/member-admin-panel";
 
 export default function CollegeAdminMembersPage() {
@@ -9,6 +8,5 @@ export default function CollegeAdminMembersPage() {
       <p>Review account details for Members who belong to your College.</p>
       <MemberAdminPanel />
     </section>
-    <section className="admin-queue"><CollegeSafetyQueue /></section>
   </>;
 }

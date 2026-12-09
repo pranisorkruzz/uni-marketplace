@@ -1,3 +1,5 @@
+import { MessageSafetyCategory } from "@/generated/prisma/client";
+
 const EMBEDDING_MODEL = "@cf/baai/bge-large-en-v1.5";
 const CHAT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 const MAX_EMBEDDING_CHARS = 1800;
@@ -42,28 +44,39 @@ export async function enhanceListingDescription(title: string, category: string,
   return text && text.length <= 5000 ? text : null;
 }
 
-export async function summarizeConversation(messages: Array<{ sender: string; body: string }>): Promise<string | null> {
-  const result = await runModel<{ response?: string }>(CHAT_MODEL, {
-    messages: [
-      { role: "system", content: "Summarize this marketplace chat for a college safety reviewer in at most 3 short sentences. State what the people said without deciding who is at fault or making claims that are not in the messages. Mention any discussion of meeting arrangements or requests to move contact off the platform. Do not include contact details." },
-      { role: "user", content: messages.map((message) => `${message.sender}: ${message.body.replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[email]").replace(/(?:\+?\d[\d ().-]{7,}\d)/g, "[phone]").slice(0, 1500)}`).join("\n").slice(0, 9000) },
-    ],
-    max_tokens: 180,
-    temperature: 0.1,
-  });
-  const text = result?.response?.trim();
-  return text && text.length <= 1200 ? text : null;
-}
+export type MessageSafetyClassification = { category: MessageSafetyCategory; reason: string };
+type AIMessageSafetyClassification = MessageSafetyClassification | { category: "NONE"; reason: "" };
 
-export function detectMessageSafetyConcern(body: string): string | null {
+export function detectMessageSafetyConcern(body: string): MessageSafetyClassification | null {
   const text = body.toLowerCase();
-  if (/\b(whats?app|instagram|snapchat|telegram|discord|text me|call me|my number|dm me)\b/.test(text) || /(?:\+?\d[\d ().-]{7,}\d)/.test(body) || /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/.test(body)) return "Possible contact details or off-platform contact";
-  if (/\b(threaten|threatening|blackmail|stalk|follow you|come to your room|don't tell anyone|dont tell anyone|send a photo|send pics)\b/.test(text)) return "Possible uncomfortable or unsafe request";
+  if (/\b(whats?app|instagram|snapchat|telegram|discord|text me|call me|my number|dm me)\b/.test(text) || /(?:\+?\d[\d ().-]{7,}\d)/.test(body) || /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/.test(body)) return { category: MessageSafetyCategory.OFF_PLATFORM_CONTACT, reason: "Possible contact details or off-platform contact" };
+  if (/\b(meet|meeting|meetup|come|go)\b.{0,60}\b(outside|off campus|off-campus|outside college|bus station|hotel|room|house|home|park)\b|\b(outside|off campus|off-campus|bus station|hotel|room|house|home|park)\b.{0,60}\b(meet|meeting|meetup)\b/.test(text)) return { category: MessageSafetyCategory.OFF_CAMPUS_MEETUP, reason: "Possible request to meet away from campus" };
+  if (/\b(threaten|threatening|blackmail|stalk|follow you|come to your room|don't tell anyone|dont tell anyone|send a photo|send pics|pay first|advance payment|payment link|wire money|gift card)\b/.test(text)) return { category: MessageSafetyCategory.SCAM_UNSAFE_REQUEST, reason: "Possible unsafe request or suspicious payment" };
+  if (/\b(idiot|stupid|shut up|loser|hate you|kill you|hurt you|damn|fuck|bitch|bastard)\b/.test(text)) return { category: MessageSafetyCategory.ABUSIVE_LANGUAGE, reason: "Possible abusive or threatening language" };
   return null;
 }
 
-export async function summarizeConversationById(conversationId: string): Promise<string | null> {
-  const { prisma } = await import("@/lib/prisma");
-  const messages = await prisma.message.findMany({ where: { conversationId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 30, select: { body: true, sender: { select: { name: true } } } });
-  return summarizeConversation(messages.reverse().map(({ body, sender }) => ({ body, sender: sender.name })));
+export async function classifyMessageSafety(body: string, context: Array<{ sender: string; body: string }>): Promise<AIMessageSafetyClassification | null> {
+  const result = await runModel<{ response?: unknown }>(CHAT_MODEL, {
+    messages: [
+      { role: "system", content: 'Review a student marketplace chat for safety. Use context only to understand the newest message; classify only that newest message. Categories: OFF_PLATFORM_CONTACT (sharing/requesting personal contact or moving chats to apps), ABUSIVE_LANGUAGE (direct insults, harassment, slurs or threats), OFF_CAMPUS_MEETUP (arranging a meetup away from campus or in an isolated place), SCAM_UNSAFE_REQUEST (suspicious payment or inappropriate/unsafe requests). Be conservative: ordinary discussion, quoted text, negation, and harmless context are not violations. Return JSON only: {"category":"...","reason":"brief, neutral reason"} or {"category":"NONE","reason":""}.' },
+      { role: "user", content: `Recent context (oldest first):\n${context.map((item) => `${item.sender}: ${item.body.slice(0, 500)}`).join("\n")}\n\nNEWEST MESSAGE TO CLASSIFY (only this message):\n${body.slice(0, 2000)}` },
+    ],
+    max_tokens: 100,
+    temperature: 0,
+  });
+  const raw = result?.response;
+  let parsed: { category?: unknown; reason?: unknown } | null = null;
+  if (raw && typeof raw === "object") {
+    parsed = raw as { category?: unknown; reason?: unknown };
+  } else if (typeof raw === "string") {
+    const match = raw.match(/\{[\s\S]*\}/)?.[0];
+    if (!match) return null;
+    try { parsed = JSON.parse(match) as { category?: unknown; reason?: unknown }; } catch { return null; }
+  }
+  if (!parsed) return null;
+  const categories: string[] = Object.values(MessageSafetyCategory).filter((category) => category !== MessageSafetyCategory.USER_REPORTED);
+  if (parsed.category === "NONE") return { category: "NONE", reason: "" };
+  if (typeof parsed.category !== "string" || !categories.includes(parsed.category) || typeof parsed.reason !== "string") return null;
+  return { category: parsed.category as MessageSafetyCategory, reason: parsed.reason.slice(0, 300) };
 }

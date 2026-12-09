@@ -1,9 +1,12 @@
 import { auth } from "@/auth";
+import { after } from "next/server";
 import { ListingStatus } from "@/generated/prisma/client";
 import { requireActiveMember } from "@/lib/member-access";
 import { createConversationMessage } from "@/lib/conversation-message";
 import { prisma } from "@/lib/prisma";
 import { flagMessageForReview } from "@/lib/conversation-safety";
+
+export const maxDuration = 20;
 
 export const GET = auth(async (request) => {
   const member = await requireActiveMember(request.auth?.user, "Sign in to view your Conversations.");
@@ -56,7 +59,7 @@ export const POST = auth(async (request) => {
       select: { id: true },
     });
     const message = await createConversationMessage(conversation.id, member.id, messageText);
-    await flagMessageForReview(conversation.id, member.id, messageText);
+    after(() => flagMessageForReview(conversation.id, message.id, member.id, messageText).catch((error) => console.error("Message safety classification failed.", error)));
     return Response.json({ conversation, message }, { status: 201 });
   } catch (error) {
     console.error("Failed to start Conversation:", error);
