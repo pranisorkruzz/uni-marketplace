@@ -2,11 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { randomUUID } from "node:crypto";
 
 const sessionState = vi.hoisted(() => ({ current: null as { user: { id: string; role: string; collegeId: string | null } } | null }));
+const aiState = vi.hoisted(() => ({ embedding: null as number[] | null }));
 vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof sessionState.current }, ...args: unknown[]) => unknown) => async (request: Request, ...args: unknown[]) => handler(Object.assign(request, { auth: sessionState.current }), ...args) }));
+vi.mock("@/lib/cloudflare-ai", () => ({ createListingEmbedding: async () => aiState.embedding }));
 
 import { GET as browse } from "./route";
 import { GET as detail } from "./[id]/route";
 import { prisma } from "@/lib/prisma";
+import { saveListingEmbedding } from "@/lib/listing-embeddings";
 
 const runId = randomUUID().slice(0, 8);
 let collegeA: { id: string };
@@ -64,7 +67,7 @@ describe("Member listing APIs with PostgreSQL", () => {
     foreignListing = await createListing({ collegeId: collegeB.id, sellerId: memberB.id, categoryId: (await prisma.category.create({ data: { name: `Books B ${runId}`, slug: `books-b-${runId}`, collegeId: collegeB.id } })).id, title: `Physics textbook foreign ${runId}`, price: 1000 });
   });
 
-  beforeEach(() => { sessionState.current = { user: { id: memberA.id, role: "MEMBER", collegeId: collegeA.id } }; });
+  beforeEach(() => { sessionState.current = { user: { id: memberA.id, role: "MEMBER", collegeId: collegeA.id } }; aiState.embedding = null; });
   afterAll(async () => {
     await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
     await prisma.user.deleteMany({ where: { collegeId: { in: collegeIds } } });
@@ -138,5 +141,24 @@ describe("Member listing APIs with PostgreSQL", () => {
       member: { name: "Asha Seller", departmentBatch: "Computing / 2026" },
       category: { name: bookCategory.name },
     } });
+    const related = (await (await getDetail(new Request(`http://localhost/api/listings/${matchingListing.id}`), matchingListing.id)).json()).relatedListings;
+    expect(related.length).toBeGreaterThan(0);
+    expect(related.map((item: { id: string }) => item.id)).not.toContain(foreignListing.id);
+  });
+
+  it("ranks semantic results inside the active College", async () => {
+    const vector = Array(1024).fill(0);
+    vector[0] = 1;
+    aiState.embedding = vector;
+    await saveListingEmbedding(matchingListing.id, vector);
+    try {
+      const url = new URL("http://localhost/api/listings");
+      url.searchParams.set("q", "something described in another way");
+      const payload = await (await getBrowse(new Request(url))).json();
+      expect(payload.listings.map((item: { id: string }) => item.id)).toContain(matchingListing.id);
+      expect(payload.listings.map((item: { id: string }) => item.id)).not.toContain(foreignListing.id);
+    } finally {
+      await prisma.$executeRaw`UPDATE "Listing" SET "embedding" = NULL WHERE "id" = ${matchingListing.id}`;
+    }
   });
 });

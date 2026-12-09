@@ -109,14 +109,14 @@ export function PlatformCategoryManager() {
     finally { setBusy(null); }
   }
 
-  return <section className="admin-queue">
+  return <section className="admin-queue admin-queue--compact">
     <div className="admin-queue-heading"><div><p className="section-kicker">DEFAULT CATEGORIES</p><h2>Global Category library</h2><p>Every College sees these Categories. Custom Categories created by Members stay scoped to their own College.</p></div></div>
     {message && <p className="form-server-error" role="status">{message}</p>}
     <form className="admin-inline-form" onSubmit={add}>
       <input aria-label="New default Category name" placeholder="New default Category" value={newName} onChange={(event) => setNewName(event.target.value)} required minLength={2} maxLength={60} />
       <button className="button button-dark button-small" disabled={busy === "add"}>{busy === "add" ? "Adding…" : "Add Category"}</button>
     </form>
-    {categories.length === 0 ? <p>No default Categories yet.</p> : <div className="admin-college-list">{categories.map((category) => <article className="admin-college-card" key={category.id}>
+    {categories.length === 0 ? <p>No default Categories yet.</p> : <div className="admin-college-list admin-college-list--compact">{categories.map((category) => <article className="admin-college-card" key={category.id}>
       <div className="admin-college-title"><div><h2>{category.name}</h2><p>{category.listingCount} {category.listingCount === 1 ? "Listing" : "Listings"} use this Category across the platform.</p></div><span className="status-pill status-active">Global</span></div>
       <div className="admin-inline-form">
         <input aria-label={`Rename ${category.name}`} value={drafts[category.id] ?? category.name} onChange={(event) => setDrafts({ ...drafts, [category.id]: event.target.value })} maxLength={60} minLength={2} />
@@ -158,10 +158,10 @@ export function PlatformMemberModeration() {
     finally { setBusy(null); }
   }
 
-  return <section className="admin-queue">
+  return <section className="admin-queue admin-queue--compact">
     <div className="admin-queue-heading"><div><p className="section-kicker">PLATFORM MEMBERS</p><h2>Member moderation</h2><p>Inspect and moderate any Member across every College.</p></div><button className="button button-dark button-small" type="button" onClick={() => void load()}>Refresh</button></div>
     {message && <p className="form-server-error" role="status">{message}</p>}
-    {members.length === 0 ? <p>No Members have signed up yet.</p> : <div className="admin-college-list">{members.map((member) => <article className="admin-college-card" key={member.id}>
+    {members.length === 0 ? <p>No Members have signed up yet.</p> : <div className="admin-college-list admin-college-list--compact">{members.map((member) => <article className="admin-college-card" key={member.id}>
       <div className="admin-college-title"><div><span className={`status-pill status-${member.status.toLowerCase()}`}>{statusLabel(member.status)}</span><h2>{member.name}</h2><p>{member.email} · {member.college?.name ?? "No College"}</p></div></div>
       <p className="admin-contact"><strong>Student ID:</strong> {member.studentId ?? "—"} · <strong>Department / Batch:</strong> {member.departmentBatch ?? "—"} · <strong>College:</strong> {member.college ? `${member.college.name} (${statusLabel(member.college.status)})` : "—"}</p>
       {member.statusReason && <p className="admin-reason">Reason: {member.statusReason}</p>}

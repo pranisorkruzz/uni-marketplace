@@ -1,12 +1,14 @@
 import { auth } from "@/auth";
 import { ListingStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { removeListingPhotos } from "@/lib/listing-upload";
 
 const suspendableStatuses = [ListingStatus.PENDING, ListingStatus.AVAILABLE, ListingStatus.RESERVED];
 
 export const GET = auth(async (request) => {
   if (request.auth?.user.role !== "PLATFORM_ADMIN") return Response.json({ error: "Forbidden." }, { status: 403 });
   const listings = await prisma.listing.findMany({
+    where: { status: { not: ListingStatus.REMOVED } },
     orderBy: { createdAt: "desc" },
     select: {
       id: true, title: true, description: true, price: true, condition: true, status: true, reviewReason: true,
@@ -28,11 +30,14 @@ export const PATCH = auth(async (request) => {
   }
   const reason = "reason" in body && typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
   if (body.action === "REMOVE") {
+    const listing = await prisma.listing.findFirst({ where: { id: body.listingId, status: { not: ListingStatus.REMOVED } }, select: { photos: true } });
+    if (!listing) return Response.json({ error: "Listing not found or already removed." }, { status: 404 });
     const removed = await prisma.listing.updateMany({
       where: { id: body.listingId, status: { not: ListingStatus.REMOVED } },
       data: { status: ListingStatus.REMOVED, reviewReason: reason || null },
     });
     if (!removed.count) return Response.json({ error: "Listing not found or already removed." }, { status: 404 });
+    await removeListingPhotos(listing.photos);
     return Response.json({ status: ListingStatus.REMOVED, reviewReason: reason || null });
   }
   const suspended = await prisma.listing.updateMany({

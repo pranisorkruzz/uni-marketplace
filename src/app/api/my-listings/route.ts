@@ -10,7 +10,7 @@ export const GET = auth(async (request) => {
   if (member instanceof Response) return member;
   if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const [listings, categories] = await Promise.all([
-    prisma.listing.findMany({ where: { sellerId: member.id, collegeId: member.collegeId }, orderBy: { updatedAt: "desc" }, include: { category: { select: { id: true, name: true } } } }),
+    prisma.listing.findMany({ where: { sellerId: member.id, collegeId: member.collegeId, status: { not: ListingStatus.REMOVED } }, orderBy: { updatedAt: "desc" }, include: { category: { select: { id: true, name: true } } } }),
     prisma.category.findMany({ where: { OR: [{ collegeId: null }, { collegeId: member.collegeId }] }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   return Response.json({ listings, categories });

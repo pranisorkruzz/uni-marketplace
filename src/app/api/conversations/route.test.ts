@@ -7,6 +7,7 @@ vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof s
 import { GET, POST } from "./route";
 import { GET as getConversation } from "./[id]/route";
 import { GET as getMessages, POST as postMessage } from "./[id]/messages/route";
+import { POST as postSafety } from "./[id]/safety/route";
 import { prisma } from "@/lib/prisma";
 
 const runId = randomUUID().slice(0, 8);
@@ -100,6 +101,19 @@ describe("Marketplace Conversations and Messages APIs with PostgreSQL", () => {
     expect((await invoke(getConversation, new Request(`http://localhost/api/conversations/${conversation.id}`), conversation.id)).status).toBe(404);
     expect((await invoke(getMessages, new Request("http://localhost/messages"), conversation.id)).status).toBe(404);
     expect((await invoke(postMessage, request({ message: "Intruding" }), conversation.id)).status).toBe(404);
+  });
+
+  it("lets a participant block the other person and rejects future messages", async () => {
+    const started = await invoke(POST, request({ listingId: ownListing.id, message: "Hello" }));
+    const { conversation } = await started.json();
+    conversationIds.push(conversation.id);
+    const blocked = await invoke(postSafety, request({ action: "BLOCK" }), conversation.id);
+    expect(blocked.status).toBe(200);
+    expect((await blocked.json()).blocked).toBe(true);
+    const send = await invoke(postMessage, request({ message: "One more thing" }), conversation.id);
+    expect(send.status).toBe(403);
+    expect((await send.json()).error).toMatch(/unavailable/i);
+    await prisma.userBlock.deleteMany({ where: { blockerId: buyer.id, blockedId: seller.id } });
   });
 
   it("allows Messages on a Reserved Listing but blocks inactive ones", async () => {

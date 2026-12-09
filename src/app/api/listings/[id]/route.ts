@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { isActiveMember, requireMember } from "@/lib/member-access";
 import { removeListingPhotos, saveListingPhotos } from "@/lib/listing-upload";
 import { parseListingFormData, resolveCategory } from "@/lib/listing-form";
+import { Prisma } from "@/generated/prisma/client";
 
 export const GET = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
   const member = requireMember(request.auth?.user, "Sign in to view this Listing.");
@@ -19,8 +20,26 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
     },
   });
   if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
+  const vectorRows = await prisma.$queryRaw<Array<{ embedding: string | null }>>(Prisma.sql`SELECT "embedding"::text AS embedding FROM "Listing" WHERE "id" = ${id}`);
+  let relatedListings: Array<{ id: string; title: string; price: number; condition: string; photos: string[]; category: { id: string; name: string }; member: { name: string } }> = [];
+  if (vectorRows[0]?.embedding) {
+    const similar = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT l."id" FROM "Listing" l JOIN "User" s ON s."id" = l."sellerId"
+      WHERE l."collegeId" = ${member.collegeId} AND l."status" = 'AVAILABLE' AND s."status" = 'ACTIVE'
+        AND l."id" <> ${id} AND l."embedding" IS NOT NULL
+        AND (1 - (l."embedding" <=> ${vectorRows[0].embedding}::vector)) >= 0.28
+      ORDER BY l."embedding" <=> ${vectorRows[0].embedding}::vector LIMIT 4`);
+    if (similar.length) relatedListings = await prisma.listing.findMany({ where: { id: { in: similar.map(({ id: similarId }) => similarId) }, collegeId: member.collegeId, status: ListingStatus.AVAILABLE, seller: { status: "ACTIVE", collegeId: member.collegeId } }, select: { id: true, title: true, price: true, condition: true, photos: true, category: { select: { id: true, name: true } }, seller: { select: { name: true } } } }).then((items) => {
+      const byId = new Map(items.map((item) => [item.id, item]));
+      return similar.flatMap(({ id: similarId }) => { const item = byId.get(similarId); return item ? [{ ...(({ seller: memberDetails, ...rest }) => ({ ...rest, member: memberDetails }))(item) }] : []; });
+    });
+  }
+  if (!relatedListings.length) {
+    const fallback = await prisma.listing.findMany({ where: { collegeId: member.collegeId, status: ListingStatus.AVAILABLE, seller: { status: "ACTIVE" }, categoryId: listing.category.id, id: { not: id } }, orderBy: { createdAt: "desc" }, take: 4, select: { id: true, title: true, price: true, condition: true, photos: true, category: { select: { id: true, name: true } }, seller: { select: { name: true } } } });
+    relatedListings = fallback.map(({ seller: memberDetails, ...item }) => ({ ...item, member: memberDetails }));
+  }
   const { seller: memberDetails, ...listingDetails } = listing;
-  return Response.json({ listing: { ...listingDetails, member: memberDetails, currentMemberId: member.id } });
+  return Response.json({ listing: { ...listingDetails, member: memberDetails, currentMemberId: member.id }, relatedListings });
 });
 
 export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
@@ -37,6 +56,7 @@ export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[
     const targetStatuses: string[] = [...editableStatuses, ListingStatus.REMOVED];
     if (typeof body.status !== "string" || !targetStatuses.includes(body.status) || !editableStatuses.includes(current.status)) return Response.json({ error: "This Listing cannot change to that status." }, { status: 400 });
     await prisma.listing.update({ where: { id }, data: { status: body.status as ListingStatus } });
+    if (body.status === ListingStatus.REMOVED) await removeListingPhotos(current.photos);
     return Response.json({ status: body.status });
   }
   if (current.status !== ListingStatus.REJECTED) return Response.json({ error: "Only rejected Listings can be edited and resubmitted." }, { status: 409 });

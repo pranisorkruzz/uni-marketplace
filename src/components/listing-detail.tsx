@@ -22,6 +22,7 @@ type Listing = {
   member: { id: string; name: string; departmentBatch: string | null };
   currentMemberId: string;
 };
+type RelatedListing = { id: string; title: string; price: number; condition: ListingCondition; photos: string[]; category: { id: string; name: string }; member: { name: string } };
 export function ListingDetail({ listingId }: { listingId: string }) {
   const router = useRouter();
   const [listing, setListing] = useState<Listing | null>(null);
@@ -30,17 +31,19 @@ export function ListingDetail({ listingId }: { listingId: string }) {
   const [unauthorized, setUnauthorized] = useState(false);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const [relatedListings, setRelatedListings] = useState<RelatedListing[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
     void fetch(`/api/listings/${encodeURIComponent(listingId)}`, { signal: controller.signal }).then(async (response) => {
-      const payload = await readJson<{ error?: string; listing?: Listing }>(response);
+      const payload = await readJson<{ error?: string; listing?: Listing; relatedListings?: RelatedListing[] }>(response);
       if (!response.ok) {
         setUnauthorized(response.status === 401 || response.status === 403);
         throw new Error(payload?.error ?? "Listing could not be loaded.");
       }
       if (!payload?.listing) throw new Error("Listing could not be loaded.");
       setListing(payload.listing);
+      setRelatedListings(payload.relatedListings ?? []);
     }).catch((fetchError: unknown) => {
       if (!controller.signal.aborted) setError(fetchError instanceof Error ? fetchError.message : "Listing could not be loaded.");
     });
@@ -95,6 +98,7 @@ export function ListingDetail({ listingId }: { listingId: string }) {
           </section>}
         </article>
       </div>}
+      {listing && relatedListings.length > 0 && <section className="related-listings"><p className="section-kicker">YOU MAY ALSO LIKE</p><h2>Similar listings</h2><div className="related-listings-grid">{relatedListings.map((item) => <Link className="related-listing-card" href={`/listings/${encodeURIComponent(item.id)}`} key={item.id}>{item.photos[0] ? <Image src={item.photos[0]} alt="" width={480} height={360} /> : <span className="related-listing-placeholder">Handover</span>}<strong>{item.title}</strong><span>{item.category.name} · {formatListingPrice(item.price)}</span></Link>)}</div></section>}
     </section>
   </main>;
 }

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SiteWordmark } from "@/components/site-wordmark";
 import { readJson } from "@/lib/read-json";
 import type { ConversationDetails, ConversationMessage } from "@/lib/conversation-types";
 
@@ -24,6 +23,7 @@ export function ConversationThread({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!initialDetails);
   const [sending, setSending] = useState(false);
+  const [safetyNotice, setSafetyNotice] = useState("");
   const appendMessages = useCallback((incoming: ConversationMessage[]) => {
     const known = new Set(messagesRef.current.map((message) => message.id));
     const additions = incoming.filter((message) => !known.has(message.id));
@@ -112,15 +112,24 @@ export function ConversationThread({
     } finally { setSending(false); }
   }
 
-  return <main className="browse-page messages-page">
-    <header className="browse-header"><SiteWordmark /><nav aria-label="Marketplace navigation"><Link href="/messages">Inbox</Link><Link href="/browse">Browse Listings</Link></nav></header>
-    <section className="conversation-thread">
-      <Link className="back-to-market" href="/messages">← All Conversations</Link>
-      {details && <div className="conversation-thread-heading"><p className="section-kicker">Conversation with {details.otherParticipant.name}</p><h1>{details.listing.title}</h1><Link href={`/listings/${encodeURIComponent(details.listing.id)}`}>View Listing</Link></div>}
+  async function safetyAction(action: "REPORT" | "BLOCK") {
+    if (action === "BLOCK" && !window.confirm("Block this member? You will not be able to send messages in this conversation.")) return;
+    setError("");
+    try {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(conversationId)}/safety`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
+      const payload = await readJson<{ error?: string }>(response);
+      if (!response.ok) throw new Error(payload?.error ?? "This action could not be completed.");
+      setSafetyNotice(action === "REPORT" ? "Report sent to your College Admin for review." : "Member blocked. You cannot send more messages in this conversation.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "This action could not be completed."); }
+  }
+
+  return <div className="conversation-thread">
+      <Link className="inbox-mobile-back" href="/messages">← Back to Inbox</Link>
+      {details && <div className="conversation-thread-heading"><div><p className="section-kicker">CONVERSATION WITH</p><h1>{details.otherParticipant.name}</h1><p className="thread-listing-title">{details.listing.title}</p></div><Link className="thread-listing-link" href={`/listings/${encodeURIComponent(details.listing.id)}`}>View listing ↗</Link></div>}
+      <aside className="chat-safety-panel"><p>Meet in a public place on campus. College Admins may review reported or automatically flagged chats. You can report a concern or block this member at any time.</p><div><button type="button" onClick={() => void safetyAction("REPORT")}>Report chat</button><button type="button" onClick={() => void safetyAction("BLOCK")}>Block member</button></div>{safetyNotice && <p role="status">{safetyNotice}</p>}</aside>
       {loading && <p role="status">Loading Messages…</p>}
       {error && <p className="listing-form-error" role="alert">{error}</p>}
       <div className="message-list" aria-live="polite">{messages.map((message) => <article className={`message-bubble ${message.senderId === details?.currentMemberId ? "message-own" : ""}`} key={message.id} aria-busy={message.pending || undefined}><p>{message.body}</p><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time></article>)}</div>
-      <form className="message-composer" onSubmit={sendMessage}><label htmlFor="message-draft">Write a Message</label><textarea id="message-draft" value={draft} maxLength={2000} onChange={(event) => setDraft(event.target.value)} /><button type="submit" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Send Message"}</button></form>
-    </section>
-  </main>;
+      <form className="message-composer" onSubmit={sendMessage}><label htmlFor="message-draft">Write a Message</label><textarea id="message-draft" value={draft} maxLength={2000} onChange={(event) => setDraft(event.target.value)} /><button type="submit" disabled={!draft.trim() || sending || safetyNotice.startsWith("Member blocked")}>{sending ? "Sending…" : "Send Message"}</button></form>
+    </div>;
 }

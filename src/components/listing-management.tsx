@@ -1,13 +1,41 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ListingCondition, ListingStatus } from "@/generated/prisma/client";
 import { listingConditionLabels, formatListingPrice } from "@/lib/listing-format";
 
 type Category = { id: string; name: string };
 type Listing = { id: string; title: string; description: string; price: number; condition: ListingCondition; photos: string[]; meetupSpot: string | null; status: ListingStatus; reviewReason: string | null; category: Category; member?: { name: string } };
+
+function DescriptionEnhanceButton() {
+  const [enhancing, setEnhancing] = useState(false);
+  const [message, setMessage] = useState("");
+  async function enhance(event: React.MouseEvent<HTMLButtonElement>) {
+    const form = event.currentTarget.form;
+    if (!form || enhancing) return;
+    const title = form.elements.namedItem("title");
+    const description = form.elements.namedItem("description");
+    const categoryId = form.elements.namedItem("categoryId");
+    const categoryName = form.elements.namedItem("categoryName");
+    if (!(title instanceof HTMLInputElement) || !(description instanceof HTMLTextAreaElement)) return;
+    const category = categoryId instanceof HTMLSelectElement ? categoryId.selectedOptions[0]?.textContent ?? "" : "";
+    const customCategory = categoryName instanceof HTMLInputElement ? categoryName.value.trim() : "";
+    setEnhancing(true); setMessage("");
+    try {
+      const result = await fetch("/api/ai/enhance-description", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: title.value, category: customCategory || category, description: description.value }) });
+      const payload = await readJson<{ description: string }>(result, "Description could not be improved.");
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+      setter?.call(description, payload.description);
+      description.dispatchEvent(new Event("input", { bubbles: true }));
+      setMessage("Improved draft added. Review it before submitting.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Description could not be improved."); }
+    finally { setEnhancing(false); }
+  }
+  return <div className="description-enhancer"><button className="button button-small button-dark" type="button" disabled={enhancing} onClick={(event) => void enhance(event)}>{enhancing ? "Improving…" : "Improve with AI"}</button>{message && <span role="status">{message}</span>}</div>;
+}
 
 async function readJson<T>(response: Response, fallbackError: string): Promise<T> {
   const text = await response.text();
@@ -49,7 +77,7 @@ export function PostListingForm() {
   }
   return <form className="listing-editor" onSubmit={submit}>
     <label>Title<input name="title" required minLength={3} maxLength={120} /></label>
-    <label>Description<textarea name="description" required minLength={10} maxLength={5000} rows={5} /></label>
+    <label>Description<textarea name="description" required minLength={10} maxLength={5000} rows={5} /></label><DescriptionEnhanceButton />
     <label>Price (NPR)<input name="price" type="number" min="0" max="100000000" required /></label>
     <label>Condition<select name="condition" required>{Object.entries(listingConditionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     <label>Existing Category<select name="categoryId" defaultValue=""><option value="">Choose one or enter a new Category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
@@ -65,6 +93,11 @@ export function MyListingsPanel() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [sortOrder, setSortOrder] = useState("newest");
+  const visibleListings = useMemo(() => listings
+    .filter((listing) => statusFilter === "ALL" || listing.status === statusFilter)
+    .sort((a, b) => sortOrder === "price-low" ? a.price - b.price : sortOrder === "price-high" ? b.price - a.price : 0), [listings, sortOrder, statusFilter]);
   async function load() { const data = await readJson<{ listings: Listing[]; categories?: Category[] }>(await fetch("/api/my-listings"), "Listings could not be loaded."); setListings(data.listings); setCategories(data.categories ?? []); }
   useEffect(() => {
     void fetch("/api/my-listings")
@@ -76,13 +109,28 @@ export function MyListingsPanel() {
   async function resubmit(event: React.FormEvent<HTMLFormElement>, id: string) { event.preventDefault(); setError(""); const form = new FormData(event.currentTarget); if (form.get("categoryName")) form.delete("categoryId"); try { await readJson(await fetch(`/api/listings/${id}`, { method: "PATCH", body: form }), "Listing could not be resubmitted."); await load(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Listing could not be resubmitted."); } }
   return <section className="my-listings-panel" aria-label="My Listings">
     {error && <p role="alert" className="listing-form-error">{error}</p>}
-    {!listings.length && <p>Your Listings will appear here.</p>}
-    {listings.map((listing) => <article className="managed-listing" key={listing.id}>
-      <div><p className="section-kicker">{listing.status.replaceAll("_", " ")}</p><h2>{listing.title}</h2><p>{listing.category.name} · {formatListingPrice(listing.price)}</p>{listing.reviewReason && <p><strong>Admin feedback:</strong> {listing.reviewReason}</p>}</div>
+    <div className="my-listings-toolbar">
+      <div className="my-listings-controls">
+        <label><span>Status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="AVAILABLE">Available</option><option value="RESERVED">Reserved</option><option value="SOLD">Sold</option><option value="REJECTED">Rejected</option></select></label>
+        <label><span>Sort by</span><select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="newest">Newest</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option></select></label>
+      </div>
+      <p className="my-listings-count">{visibleListings.length} of {listings.length} {listings.length === 1 ? "listing" : "listings"}</p>
+    </div>
+    {!listings.length && <div className="listing-empty my-listings-empty"><h2>No listings yet</h2><p>Your listings will appear here after you post one.</p><Link className="button button-small" href="/post-listing">Post a listing</Link></div>}
+    {listings.length > 0 && !visibleListings.length && <p className="my-listings-empty-filter">No listings match this status.</p>}
+    {!!visibleListings.length && <div className="managed-listing-columns" aria-hidden="true"><span>LISTING</span><span>CATEGORY &amp; PRICE</span><span>CONDITION</span><span>STATUS</span><span>ACTIONS</span></div>}
+    {visibleListings.map((listing) => <article className="managed-listing my-listing-row" key={listing.id}>
+      <div className="managed-listing-product">
+        {listing.photos[0] ? <Image src={listing.photos[0]} alt="" width={72} height={56} /> : <div className="managed-listing-placeholder" aria-hidden="true">CM</div>}
+        <div><h2>{["AVAILABLE", "RESERVED", "SOLD"].includes(listing.status) ? <Link href={`/listings/${encodeURIComponent(listing.id)}`}>{listing.title}</Link> : listing.title}</h2><p>{listing.meetupSpot ?? (listing.reviewReason ? `Feedback: ${listing.reviewReason}` : "Your marketplace listing")}</p></div>
+      </div>
+      <div className="managed-listing-meta"><span className="mobile-cell-label">CATEGORY &amp; PRICE</span><strong>{listing.category.name}</strong><span>{formatListingPrice(listing.price)}</span></div>
+      <div className="managed-listing-meta"><span className="mobile-cell-label">CONDITION</span><span>{listingConditionLabels[listing.condition]}</span></div>
+      <div className="managed-listing-status"><span className="mobile-cell-label">STATUS</span><span className={`status-pill ${listing.status === "PENDING" ? "status-pending" : listing.status === "REJECTED" ? "status-rejected" : listing.status === "REMOVED" ? "status-removed" : "status-active"}`}>{listing.status.replaceAll("_", " ")}</span></div>
       {listing.status === "REJECTED" && <form className="listing-editor listing-resubmit" onSubmit={(event) => void resubmit(event, listing.id)}>
-        <label>Title<input name="title" required defaultValue={listing.title} /></label><label>Description<textarea name="description" required defaultValue={listing.description} rows={3} /></label><label>Price (NPR)<input name="price" type="number" min="0" required defaultValue={listing.price} /></label><label>Condition<select name="condition" defaultValue={listing.condition}>{Object.entries(listingConditionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Category<select name="categoryId" defaultValue={listing.category.id}>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>New Category<input name="categoryName" maxLength={60} /></label><label>Meetup spot<input name="meetupSpot" maxLength={200} defaultValue={listing.meetupSpot ?? ""} placeholder="Optional" /></label><label>Replace photos (leave blank to keep current)<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple /></label><button className="button button-small">Edit and resubmit</button>
+        <label>Title<input name="title" required defaultValue={listing.title} /></label><label>Description<textarea name="description" required defaultValue={listing.description} rows={3} /></label><DescriptionEnhanceButton /><label>Price (NPR)<input name="price" type="number" min="0" required defaultValue={listing.price} /></label><label>Condition<select name="condition" defaultValue={listing.condition}>{Object.entries(listingConditionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Category<select name="categoryId" defaultValue={listing.category.id}>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>New Category<input name="categoryName" maxLength={60} /></label><label>Meetup spot<input name="meetupSpot" maxLength={200} defaultValue={listing.meetupSpot ?? ""} placeholder="Optional" /></label><label>Replace photos (leave blank to keep current)<input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple /></label><button className="button button-small">Edit and resubmit</button>
       </form>}
-      {["AVAILABLE", "RESERVED", "SOLD", "REMOVED"].includes(listing.status) && <div className="listing-status-actions"><span>Status: {listing.status}</span>{listing.status !== "REMOVED" && ["AVAILABLE", "RESERVED", "SOLD", "REMOVED"].filter((status) => status !== listing.status).map((status) => <button type="button" className="button button-small button-dark" key={status} onClick={() => void changeStatus(listing.id, status)}>{status === "REMOVED" ? "Remove" : `Mark ${status.toLowerCase()}`}</button>)}</div>}
+      <div className="listing-status-actions my-listing-actions"><span className="mobile-cell-label">ACTIONS</span>{["AVAILABLE", "RESERVED", "SOLD"].includes(listing.status) ? <label><span className="sr-only">Change status for {listing.title}</span><select value="" onChange={(event) => { if (event.target.value) void changeStatus(listing.id, event.target.value); }}><option value="">Change…</option>{["AVAILABLE", "RESERVED", "SOLD", "REMOVED"].filter((status) => status !== listing.status).map((status) => <option value={status} key={status}>{status === "REMOVED" ? "Remove listing" : `Mark ${status.toLowerCase()}`}</option>)}</select></label> : listing.status === "REJECTED" ? <span className="managed-action-note">Edit below to resubmit</span> : <span className="managed-action-note">No actions</span>}</div>
     </article>)}
   </section>;
 }

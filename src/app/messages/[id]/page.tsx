@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { findMemberConversation } from "@/lib/conversation-access";
 import { prisma } from "@/lib/prisma";
 import { ConversationThread } from "@/components/conversation-thread";
+import { ConversationInbox } from "@/components/conversation-inbox";
 import type { ConversationDetails, ConversationMessage } from "@/lib/conversation-types";
 
 export default async function ConversationPage({ params }: PageProps<"/messages/[id]">) {
@@ -24,5 +25,5 @@ export default async function ConversationPage({ params }: PageProps<"/messages/
     currentMemberId: session.user.id,
   };
   const initialMessages: ConversationMessage[] = messages.map(({ createdAt, ...message }) => ({ ...message, createdAt: createdAt.toISOString() }));
-  return <ConversationThread key={id} conversationId={id} initialDetails={initialDetails} initialMessages={initialMessages} />;
+  return <ConversationInbox activeConversationId={id}><ConversationThread key={id} conversationId={id} initialDetails={initialDetails} initialMessages={initialMessages} /></ConversationInbox>;
 }

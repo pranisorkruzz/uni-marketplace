@@ -4,6 +4,7 @@ import { requireMember } from "@/lib/member-access";
 import { createConversationMessage } from "@/lib/conversation-message";
 import { findMemberConversation } from "@/lib/conversation-access";
 import { prisma } from "@/lib/prisma";
+import { isConversationBlocked, flagMessageForReview } from "@/lib/conversation-safety";
 
 export const GET = auth(async (request, context: RouteContext<"/api/conversations/[id]/messages">) => {
   const member = requireMember(request.auth?.user, "Sign in to view Messages.");
@@ -30,6 +31,7 @@ export const POST = auth(async (request, context: RouteContext<"/api/conversatio
   if (conversation.listing.status !== ListingStatus.AVAILABLE && conversation.listing.status !== ListingStatus.RESERVED) {
     return Response.json({ error: "This Listing is no longer active." }, { status: 400 });
   }
+  if (await isConversationBlocked(id, member.id)) return Response.json({ error: "Messaging is unavailable for this conversation." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Enter a Message." }, { status: 400 }); }
   if (!body || typeof body !== "object" || !("message" in body) || typeof body.message !== "string") return Response.json({ error: "Enter a Message." }, { status: 400 });
@@ -37,6 +39,7 @@ export const POST = auth(async (request, context: RouteContext<"/api/conversatio
   if (!messageText || messageText.length > 2000) return Response.json({ error: "Messages must be between 1 and 2,000 characters." }, { status: 400 });
   try {
     const message = await createConversationMessage(id, member.id, messageText);
+    await flagMessageForReview(id, member.id, messageText);
     return Response.json({ message }, { status: 201 });
   } catch (error) {
     console.error("Failed to send Message:", error);

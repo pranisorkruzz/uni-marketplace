@@ -3,6 +3,7 @@ import { ListingStatus } from "@/generated/prisma/client";
 import { requireActiveMember } from "@/lib/member-access";
 import { createConversationMessage } from "@/lib/conversation-message";
 import { prisma } from "@/lib/prisma";
+import { flagMessageForReview } from "@/lib/conversation-safety";
 
 export const GET = auth(async (request) => {
   const member = await requireActiveMember(request.auth?.user, "Sign in to view your Conversations.");
@@ -12,7 +13,7 @@ export const GET = auth(async (request) => {
       OR: [{ buyerId: member.id }, { sellerId: member.id }],
       buyer: { status: "ACTIVE", role: "MEMBER", collegeId: member.collegeId },
       seller: { status: "ACTIVE", role: "MEMBER", collegeId: member.collegeId },
-      listing: { collegeId: member.collegeId },
+      listing: { collegeId: member.collegeId, status: { not: ListingStatus.REMOVED } },
     },
     orderBy: { updatedAt: "desc" },
     select: {
@@ -45,6 +46,8 @@ export const POST = auth(async (request) => {
   });
   if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
   if (listing.sellerId === member.id) return Response.json({ error: "You cannot start a Conversation on your own Listing." }, { status: 400 });
+  const blocked = await prisma.userBlock.findFirst({ where: { OR: [{ blockerId: member.id, blockedId: listing.sellerId }, { blockerId: listing.sellerId, blockedId: member.id }] }, select: { id: true } });
+  if (blocked) return Response.json({ error: "Messaging is unavailable for this conversation." }, { status: 403 });
   try {
     const conversation = await prisma.conversation.upsert({
       where: { listingId_buyerId: { listingId: listing.id, buyerId: member.id } },
@@ -53,6 +56,7 @@ export const POST = auth(async (request) => {
       select: { id: true },
     });
     const message = await createConversationMessage(conversation.id, member.id, messageText);
+    await flagMessageForReview(conversation.id, member.id, messageText);
     return Response.json({ conversation, message }, { status: 201 });
   } catch (error) {
     console.error("Failed to start Conversation:", error);

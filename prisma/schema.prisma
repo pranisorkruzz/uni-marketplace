@@ -74,6 +74,10 @@ model User {
   buyerConversations Conversation[] @relation("ConversationBuyer")
   sellerConversations Conversation[] @relation("ConversationSeller")
   messages     Message[]
+  safetyReportedConversations Conversation[] @relation("ConversationSafetyReporter")
+  blocksCreated UserBlock[] @relation("UserBlockBlocker")
+  blocksReceived UserBlock[] @relation("UserBlockBlocked")
+  aiEnhanceUsage AiEnhanceUsage[]
   createdAt    DateTime   @default(now())
 
   @@index([collegeId, status])
@@ -112,6 +116,7 @@ model Listing {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   conversations Conversation[]
+  embedding    Unsupported("vector(1024)")?
 
   @@index([collegeId, status, createdAt])
   @@index([collegeId, categoryId, condition, price])
@@ -128,10 +133,23 @@ model Conversation {
   messages  Message[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  safetyStatus ConversationSafetyStatus @default(NONE)
+  safetyReason String?
+  safetySummary String?
+  safetyUpdatedAt DateTime?
+  safetyReporterId String?
+  safetyReporter User? @relation("ConversationSafetyReporter", fields: [safetyReporterId], references: [id], onDelete: SetNull)
 
   @@unique([listingId, buyerId])
   @@index([buyerId, updatedAt])
   @@index([sellerId, updatedAt])
+}
+
+enum ConversationSafetyStatus {
+  NONE
+  FLAGGED
+  REPORTED
+  DISMISSED
 }
 
 model Message {
@@ -144,4 +162,26 @@ model Message {
   createdAt      DateTime     @default(now())
 
   @@index([conversationId, createdAt])
+}
+
+model UserBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  blocker   User     @relation("UserBlockBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("UserBlockBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model AiEnhanceUsage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  usageDate DateTime @db.Date
+  count     Int      @default(0)
+
+  @@unique([userId, usageDate])
 }

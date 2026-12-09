@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { ListingStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const GET = auth(async (request) => {
@@ -8,7 +9,7 @@ export const GET = auth(async (request) => {
     prisma.college.count({ where: { status: "ACTIVE" } }),
     prisma.user.count({ where: { role: "MEMBER" } }),
     prisma.user.count({ where: { role: "MEMBER", status: "ACTIVE" } }),
-    prisma.listing.count(),
+    prisma.listing.count({ where: { status: { not: ListingStatus.REMOVED } } }),
     prisma.listing.count({ where: { status: "AVAILABLE" } }),
   ]);
   return Response.json({

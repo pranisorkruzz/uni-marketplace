@@ -51,10 +51,10 @@ export function PlatformCollegeQueue() {
     } finally { setBusy(null); }
   }
 
-  return <section className="admin-queue">
+  return <section className="admin-queue admin-queue--compact">
     <div className="admin-queue-heading"><div><p className="section-kicker">COLLEGE APPROVAL QUEUE</p><h1>Campus applications</h1></div><button className="button button-dark button-small" onClick={() => void refresh()}>Refresh</button></div>
     {error && <p role="alert" className="form-server-error">{error}</p>}
-    {colleges.length === 0 ? <p>No Colleges have registered yet.</p> : <div className="admin-college-list">{colleges.map((college) => <article className="admin-college-card" key={college.id}>
+    {colleges.length === 0 ? <p>No Colleges have registered yet.</p> : <div className="admin-college-list admin-college-list--compact">{colleges.map((college) => <article className="admin-college-card" key={college.id}>
       <div className="admin-college-title"><div><span className={`status-pill status-${college.status.toLowerCase()}`}>{labels[college.status]}</span><h2>{college.name}</h2><p>{college.city} · /{college.slug}</p></div></div>
       {college.admins.map((admin) => <p className="admin-contact" key={admin.email}>{admin.name} · {admin.email}</p>)}
       {college.statusReason && <p className="admin-reason">Reason: {college.statusReason}</p>}

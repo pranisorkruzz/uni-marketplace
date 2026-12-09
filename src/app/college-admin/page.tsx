@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { MemberAdminPanel } from "@/components/member-admin-panel";
 import { ListingApprovalQueue } from "@/components/listing-management";
 import { CollegeCategoryManager } from "@/components/college-category-manager";
+import { CollegeSafetyQueue } from "@/components/college-safety-queue";
 
 export default async function CollegeAdminPage() {
   const session = await auth();
@@ -32,6 +33,7 @@ export default async function CollegeAdminPage() {
       <h1>Review Listings.</h1>
       <ListingApprovalQueue />
     </section>
+    <section className="admin-queue"><CollegeSafetyQueue /></section>
     <CollegeCategoryManager />
   </main>;
 }
