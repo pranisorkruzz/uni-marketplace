@@ -1,39 +1,23 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { auth, signOut } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { MemberAdminPanel } from "@/components/member-admin-panel";
-import { ListingApprovalQueue } from "@/components/listing-management";
-import { CollegeCategoryManager } from "@/components/college-category-manager";
-import { CollegeSafetyQueue } from "@/components/college-safety-queue";
+import { CollegeAdminOverview } from "@/components/college-admin-panels";
 
-export default async function CollegeAdminPage() {
-  const session = await auth();
-  if (session?.user.role !== "COLLEGE_ADMIN" || !session.user.collegeId) redirect("/login");
-  const activeUser = await prisma.user.findFirst({
-    where: { id: session.user.id, role: "COLLEGE_ADMIN", status: "ACTIVE", collegeId: session.user.collegeId, college: { status: "ACTIVE" } },
-    select: { id: true },
-  });
-  if (!activeUser) redirect("/login");
-  return <main className="admin-page">
-    <header className="admin-topbar">
-      <Link className="wordmark" href="/">Handover</Link>
-      <form action={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}>
-        <button className="button button-dark button-small">Log out</button>
-      </form>
-    </header>
-    <section className="admin-queue">
-      <p className="section-kicker">COLLEGE ADMIN</p>
-      <h1>Member approvals.</h1>
-      <p>Review account details for Members who belong to your College.</p>
+const sections = [
+  { href: "/college-admin/colleges", title: "College profile", detail: "View your College details and manage co-admin access." },
+  { href: "/college-admin/categories", title: "Categories", detail: "Manage the custom Categories used by your College." },
+  { href: "/college-admin/members", title: "Members and safety", detail: "Review Member accounts and flagged conversations." },
+  { href: "/college-admin/listings", title: "Listings", detail: "Approve, reject, and moderate Listings from your College." },
+];
+
+export default function CollegeAdminPage() {
+  return <>
+    <CollegeAdminOverview />
+    <section className="admin-queue platform-admin-shortcuts">
+      <div className="admin-queue-heading"><div><p className="section-kicker">ADMIN SECTIONS</p><h2>Go to a section</h2></div></div>
+      <div className="admin-section-links">
+        {sections.map((section) => <Link className="admin-section-link" href={section.href} key={section.href}>
+          <span>{section.title}</span><p>{section.detail}</p><span className="admin-section-arrow" aria-hidden="true">→</span>
+        </Link>)}
+      </div>
     </section>
-    <MemberAdminPanel />
-    <section className="admin-queue">
-      <p className="section-kicker">LISTING MODERATION</p>
-      <h1>Review Listings.</h1>
-      <ListingApprovalQueue />
-    </section>
-    <section className="admin-queue"><CollegeSafetyQueue /></section>
-    <CollegeCategoryManager />
-  </main>;
+  </>;
 }

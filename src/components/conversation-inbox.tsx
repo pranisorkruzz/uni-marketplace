@@ -38,7 +38,7 @@ export function ConversationInbox({ activeConversationId, children }: { activeCo
       return order === "oldest" ? first.localeCompare(second) : second.localeCompare(first);
     }), [conversations, order, search]);
   return <main className="browse-page messages-page">
-    <header className="browse-header"><SiteWordmark /><nav aria-label="Marketplace navigation"><Link href="/browse">Browse Listings</Link><Link href="/">Home</Link></nav></header>
+    <header className="browse-header"><SiteWordmark /><nav aria-label="Marketplace navigation"><Link href="/browse">Browse Listings</Link><Link href="/saved-listings">Saved</Link><Link href="/">Home</Link></nav></header>
     <section className={`inbox-workspace${activeConversationId ? " inbox-workspace--thread" : ""}`}>
       <aside className="inbox-sidebar" aria-label="Conversation list">
         <div className="inbox-sidebar-heading"><div><p className="section-kicker">YOUR MESSAGES</p><h1>Inbox <span>{conversations.length}</span></h1></div>

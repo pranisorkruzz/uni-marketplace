@@ -20,6 +20,7 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
     },
   });
   if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
+  const savedListing = await prisma.savedListing.findUnique({ where: { memberId_listingId: { memberId: member.id, listingId: listing.id } }, select: { id: true } });
   const vectorRows = await prisma.$queryRaw<Array<{ embedding: string | null }>>(Prisma.sql`SELECT "embedding"::text AS embedding FROM "Listing" WHERE "id" = ${id}`);
   let relatedListings: Array<{ id: string; title: string; price: number; condition: string; photos: string[]; category: { id: string; name: string }; member: { name: string } }> = [];
   if (vectorRows[0]?.embedding) {
@@ -39,7 +40,7 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
     relatedListings = fallback.map(({ seller: memberDetails, ...item }) => ({ ...item, member: memberDetails }));
   }
   const { seller: memberDetails, ...listingDetails } = listing;
-  return Response.json({ listing: { ...listingDetails, member: memberDetails, currentMemberId: member.id }, relatedListings });
+  return Response.json({ listing: { ...listingDetails, member: memberDetails, currentMemberId: member.id, isSaved: Boolean(savedListing) }, relatedListings });
 });
 
 export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {

@@ -89,7 +89,9 @@ export const GET = auth(async (request) => {
     })(),
   ]);
 
-  return Response.json({ categories, listings: listings.map(({ seller, ...listing }) => ({ ...listing, member: seller })) });
+  const saved = await prisma.savedListing.findMany({ where: { memberId: member.id, listingId: { in: listings.map(({ id }) => id) } }, select: { listingId: true } });
+  const savedIds = new Set(saved.map(({ listingId }) => listingId));
+  return Response.json({ categories, listings: listings.map(({ seller, ...listing }) => ({ ...listing, member: seller, isSaved: savedIds.has(listing.id) })) });
 });
 
 function readPrice(value: string | null): number | undefined | false {

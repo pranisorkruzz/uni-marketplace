@@ -6,6 +6,18 @@ import { prisma } from "@/lib/prisma";
 
 const schema = z.object({ name: z.string().trim().min(2).max(100), email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(10).max(128) });
 
+export const GET = auth(async (request) => {
+  const session = request.auth;
+  if (session?.user.role !== "COLLEGE_ADMIN" || !session.user.collegeId) return Response.json({ error: "Forbidden." }, { status: 403 });
+  if (!await isActiveCollegeAdmin(session)) return Response.json({ error: "Forbidden." }, { status: 403 });
+  const admins = await prisma.user.findMany({
+    where: { collegeId: session.user.collegeId, role: "COLLEGE_ADMIN", status: { in: ["ACTIVE", "PENDING"] } },
+    orderBy: [{ createdAt: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, email: true, status: true, createdAt: true },
+  });
+  return Response.json({ admins });
+});
+
 export const POST = auth(async (request) => {
   const session = request.auth;
   if (session?.user.role !== "COLLEGE_ADMIN" || !session.user.collegeId) return Response.json({ error: "Forbidden." }, { status: 403 });

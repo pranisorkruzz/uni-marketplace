@@ -71,6 +71,7 @@ model User {
   collegeId    String?
   college      College?   @relation(fields: [collegeId], references: [id], onDelete: Cascade)
   listings     Listing[]  @relation("ListingSeller")
+  savedListings SavedListing[]
   buyerConversations Conversation[] @relation("ConversationBuyer")
   sellerConversations Conversation[] @relation("ConversationSeller")
   messages     Message[]
@@ -116,10 +117,23 @@ model Listing {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   conversations Conversation[]
+  savedListings SavedListing[]
   embedding    Unsupported("vector(1024)")?
 
   @@index([collegeId, status, createdAt])
   @@index([collegeId, categoryId, condition, price])
+}
+
+model SavedListing {
+  id        String   @id @default(cuid())
+  memberId  String
+  listingId String
+  createdAt DateTime @default(now())
+  member    User     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, listingId])
+  @@index([memberId, createdAt])
 }
 
 model Conversation {

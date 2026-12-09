@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useState } from "react";
 import type { ListingCondition } from "@/generated/prisma/client";
 import { formatListingPrice, listingConditionLabels } from "@/lib/listing-format";
 import { ListingNotice } from "@/components/listing-notice";
+import { SaveListingButton } from "@/components/save-listing-button";
 
 type Category = { id: string; name: string };
 type ListingSummary = {
@@ -16,6 +17,7 @@ type ListingSummary = {
   photos: string[];
   category: Category;
   member: { name: string };
+  isSaved: boolean;
 };
 
 export function ListingBrowser() {
@@ -79,10 +81,13 @@ export function ListingBrowser() {
       {error && <ListingNotice message={error} unauthorized={unauthorized} />}
       {loading && <p className="listing-status" role="status">Finding good things…</p>}
       {!loading && !error && listings.length === 0 && <div className="listing-empty"><p className="section-kicker">NOTHING ON THE BOARD YET</p><h2>Try another search.</h2><p>Adjust a filter or check back when your College adds more Listings.</p></div>}
-      {!loading && !error && listings.length > 0 && <div className="listing-grid" aria-live="polite">{listings.map((listing) => <Link className="browse-listing-card" href={`/listings/${listing.id}`} key={listing.id}>
-        {listing.photos[0] ? <Image src={listing.photos[0]} alt={listing.title} width={1280} height={960} /> : <div className="listing-photo-placeholder" aria-hidden="true">CM</div>}
-        <div className="browse-listing-copy"><span className="listing-category-label">{listing.category.name}</span><h2>{listing.title}</h2><p>{listingConditionLabels[listing.condition]} <span aria-hidden="true">·</span> {listing.member.name}</p><strong>{formatListingPrice(listing.price)}</strong></div>
-      </Link>)}</div>}
+      {!loading && !error && listings.length > 0 && <div className="listing-grid" aria-live="polite">{listings.map((listing) => <article className="browse-listing-card" key={listing.id}>
+        <SaveListingButton className="browse-save-control" listingId={listing.id} initialSaved={listing.isSaved} />
+        <Link className="browse-listing-card-link" href={`/listings/${listing.id}`}>
+          {listing.photos[0] ? <Image src={listing.photos[0]} alt={listing.title} width={1280} height={960} /> : <div className="listing-photo-placeholder" aria-hidden="true">CM</div>}
+          <div className="browse-listing-copy"><span className="listing-category-label">{listing.category.name}</span><h2>{listing.title}</h2><p>{listingConditionLabels[listing.condition]} <span aria-hidden="true">·</span> {listing.member.name}</p><strong>{formatListingPrice(listing.price)}</strong></div>
+        </Link>
+      </article>)}</div>}
     </>
   );
 }

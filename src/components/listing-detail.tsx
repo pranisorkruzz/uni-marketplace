@@ -9,6 +9,7 @@ import type { ListingCondition } from "@/generated/prisma/client";
 import { formatListingPrice, listingConditionLabels } from "@/lib/listing-format";
 import { ListingNotice } from "@/components/listing-notice";
 import { readJson } from "@/lib/read-json";
+import { SaveListingButton } from "@/components/save-listing-button";
 
 type Listing = {
   id: string;
@@ -21,6 +22,7 @@ type Listing = {
   category: { id: string; name: string };
   member: { id: string; name: string; departmentBatch: string | null };
   currentMemberId: string;
+  isSaved: boolean;
 };
 type RelatedListing = { id: string; title: string; price: number; condition: ListingCondition; photos: string[]; category: { id: string; name: string }; member: { name: string } };
 export function ListingDetail({ listingId }: { listingId: string }) {
@@ -68,7 +70,7 @@ export function ListingDetail({ listingId }: { listingId: string }) {
   }
 
   return <main className="browse-page listing-detail-page">
-    <header className="browse-header"><SiteWordmark /><nav aria-label="Marketplace navigation"><Link href="/browse">Browse Listings</Link><Link href="/messages">Inbox</Link><Link href="/">Home</Link></nav></header>
+    <header className="browse-header"><SiteWordmark /><nav aria-label="Marketplace navigation"><Link href="/browse">Browse Listings</Link><Link href="/saved-listings">Saved</Link><Link href="/messages">Inbox</Link><Link href="/">Home</Link></nav></header>
     <section className="listing-detail-content">
       <Link className="back-to-market" href="/browse">← All Listings</Link>
       {error && <ListingNotice message={error} unauthorized={unauthorized} />}
@@ -82,6 +84,7 @@ export function ListingDetail({ listingId }: { listingId: string }) {
           <p className="section-kicker">{listing.category.name} <span aria-hidden="true">·</span> {listingConditionLabels[listing.condition]}</p>
           <h1>{listing.title}</h1>
           <p className="listing-detail-price">{formatListingPrice(listing.price)}</p>
+          <SaveListingButton listingId={listing.id} initialSaved={listing.isSaved} />
           <div className="listing-description"><h2>About this Listing</h2><p>{listing.description}</p></div>
           {listing.meetupSpot && <div className="listing-meetup"><span>Suggested meetup spot</span><strong>{listing.meetupSpot}</strong></div>}
           <div className="listing-seller"><span>Listed by</span><strong>{listing.member.name}</strong>{listing.member.departmentBatch && <p>{listing.member.departmentBatch}</p>}</div>

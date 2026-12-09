@@ -146,6 +146,26 @@ describe("Member listing APIs with PostgreSQL", () => {
     expect(related.map((item: { id: string }) => item.id)).not.toContain(foreignListing.id);
   });
 
+  it("marks Listings saved only for the Member who saved them", async () => {
+    const otherViewer = await prisma.user.create({ data: { name: "Other Viewer", email: `viewer-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
+    try {
+      await prisma.savedListing.create({ data: { memberId: memberA.id, listingId: matchingListing.id } });
+      const browsePayload = await (await getBrowse(new Request("http://localhost/api/listings"))).json();
+      expect(browsePayload.listings.find((item: { id: string }) => item.id === matchingListing.id)?.isSaved).toBe(true);
+      const detailPayload = await (await getDetail(new Request(`http://localhost/api/listings/${matchingListing.id}`), matchingListing.id)).json();
+      expect(detailPayload.listing.isSaved).toBe(true);
+
+      sessionState.current = { user: { id: otherViewer.id, role: "MEMBER", collegeId: collegeA.id } };
+      const otherBrowsePayload = await (await getBrowse(new Request("http://localhost/api/listings"))).json();
+      expect(otherBrowsePayload.listings.find((item: { id: string }) => item.id === matchingListing.id)?.isSaved).toBe(false);
+      const otherDetailPayload = await (await getDetail(new Request(`http://localhost/api/listings/${matchingListing.id}`), matchingListing.id)).json();
+      expect(otherDetailPayload.listing.isSaved).toBe(false);
+    } finally {
+      await prisma.savedListing.deleteMany({ where: { memberId: memberA.id, listingId: matchingListing.id } });
+      await prisma.user.delete({ where: { id: otherViewer.id } });
+    }
+  });
+
   it("ranks semantic results inside the active College", async () => {
     const vector = Array(1024).fill(0);
     vector[0] = 1;
