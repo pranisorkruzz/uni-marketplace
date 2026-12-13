@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 
 const sessionState = vi.hoisted(() => ({ current: null as { user: { id: string; role: string; collegeId: string | null } } | null }));
 vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof sessionState.current }, ...args: unknown[]) => unknown) => async (request: Request, ...args: unknown[]) => handler(Object.assign(request, { auth: sessionState.current }), ...args) }));
@@ -11,6 +9,8 @@ import { GET as adminQueue, PATCH as reviewListing } from "@/app/api/college-adm
 import { PATCH as updateListing } from "@/app/api/listings/[id]/route";
 import { GET as browse } from "@/app/api/listings/route";
 import { prisma } from "@/lib/prisma";
+import { removeListingPhotos } from "@/lib/listing-upload";
+import { GET as getUploadedImage } from "@/app/api/uploads/[id]/route";
 
 const callHandler = (handler: unknown, request: Request) => Reflect.apply(handler as (...args: unknown[]) => unknown, undefined, [request]) as Promise<Response>;
 const patchListing = (request: Request, id: string) => updateListing(request as never, { params: Promise.resolve({ id }) } as never) as Promise<Response>;
@@ -48,7 +48,7 @@ describe("listing submission, moderation, and Member lifecycle", () => {
   });
   beforeEach(() => { sessionState.current = { user: { id: member.id, role: "MEMBER", collegeId: college.id } }; });
   afterAll(async () => {
-    await Promise.all(uploadedPhotos.map((photo) => unlink(path.join(process.cwd(), "public", photo.replace(/^\//, ""))).catch(() => undefined)));
+    await removeListingPhotos(uploadedPhotos);
     await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
     if (otherCollegeListing) await prisma.listing.delete({ where: { id: otherCollegeListing.id } });
     await prisma.user.deleteMany({ where: { id: { in: [member.id, admin.id, otherMember.id] } } });
@@ -59,15 +59,20 @@ describe("listing submission, moderation, and Member lifecycle", () => {
     await prisma.$disconnect();
   });
 
-  it("persists local photo uploads and keeps a new Category hidden until approval", async () => {
+  it("persists uploaded photos in PostgreSQL and keeps a new Category hidden until approval", async () => {
     const response = await callHandler(createListing, new Request("http://localhost/api/my-listings", { method: "POST", body: listingForm("new") }));
     expect(response.status).toBe(201);
     const { listing } = await response.json(); listingIds.push(listing.id);
     uploadedPhotos.push(...listing.photos);
     expect(listing.status).toBe("PENDING");
     expect(listing.photos).toHaveLength(1);
-    expect(listing.photos[0]).toMatch(/^\/uploads\/listings\/[\w-]+\.jpg$/);
+    expect(listing.photos[0]).toMatch(/^\/api\/uploads\/[a-z0-9]+$/);
     expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ photos: listing.photos });
+    const imageId = listing.photos[0].split("/").at(-1)!;
+    const image = await getUploadedImage(new Request(`http://localhost${listing.photos[0]}`), { params: Promise.resolve({ id: imageId }) });
+    expect(image.status).toBe(200);
+    expect(image.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(Buffer.from(await image.arrayBuffer())).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0x00]));
     let feed = await (await callHandler(browse, new Request("http://localhost/api/listings"))).json();
     expect(feed.listings.map((entry: { id: string }) => entry.id)).not.toContain(listing.id);
     expect(feed.categories.map((entry: { name: string }) => entry.name)).not.toContain(`Custom ${runId}`);

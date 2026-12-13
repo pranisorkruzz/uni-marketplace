@@ -13,10 +13,21 @@ const sections = [
 
 export function PlatformAdminNav() {
   const pathname = usePathname();
-  return <nav className="admin-subnav" aria-label="Platform Admin sections">
-    {sections.map(({ href, label }) => {
-      const active = pathname === href;
-      return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={active ? "is-active" : undefined}>{label}</Link>;
-    })}
-  </nav>;
+  return (
+    <nav className="admin-subnav" aria-label="Platform Admin sections">
+      {sections.map(({ href, label }) => {
+        const active = pathname === href;
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={active ? "is-active" : undefined}
+          >
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }

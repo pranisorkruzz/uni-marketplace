@@ -16,7 +16,18 @@ College registration creates a pending College and its initial pending College A
 
 The Platform Admin dashboard also shows live counts of Colleges, Members, and Listings, manages the default global Categories, and can suspend or remove any Member and suspend or remove any Listing in any College. College Admins can remove active Listings in their own College and rename or delete their College's custom Categories from `/college-admin`.
 
-The seed also creates the demo Colleges, default Categories, and Available Listings. Browse at `/browse` after signing in with `demo-kathmandu@market.demo` or `demo-pokhara@market.demo`; both use the password set in `DEMO_MEMBER_PASSWORD`.
+The seed also creates the demo Colleges, default Categories, and Available Listings. It includes a public Hetauda demo catalog with committed images, attached to a synthetic demo account rather than copying local student accounts. Browse at `/browse` after signing in with `demo-kathmandu@market.demo`, `demo-pokhara@market.demo`, or `demo-hetauda@market.demo`; all use the password set in `DEMO_MEMBER_PASSWORD`.
+
+## Free deployment (Vercel + Neon)
+
+This app needs a hosted PostgreSQL database at runtime. Vercel does not connect to your laptop's local PostgreSQL. Neon supplies the hosted database; Vercel hosts the Next.js app. The committed files in `public/images` and `public/uploads` remain available as static assets, and new listing photos are stored in PostgreSQL.
+
+1. Create a free Neon PostgreSQL project and copy its pooled connection string. Keep the `sslmode=require` part and set it as `DATABASE_URL` in Vercel.
+2. Import this GitHub repository into Vercel. Set `AUTH_SECRET` to a long random secret, plus `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD` (at least 12 characters), `PLATFORM_ADMIN_NAME`, and `DEMO_MEMBER_PASSWORD` (at least 12 characters) in the Vercel project environment variables.
+3. Deploy. The build command generates the Prisma client before running `next build`.
+4. From a trusted local terminal with the same Neon URL and seed environment variables, run `npx prisma migrate deploy`, then `npm run db:seed`. This creates the tables and demo catalog. Seed again after future fixture changes; the seed is safe to rerun.
+
+Use a separate local `DATABASE_URL` for development. Do not commit `.env` or real account data. If your database host applies connection limits, use Neon's pooled URL for the app and its direct URL for migrations if needed.
 
 ## Registration integration tests
 

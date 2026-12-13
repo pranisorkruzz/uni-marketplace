@@ -11,3 +11,4 @@ src/generated/prisma/
 .agents/
 .DS_Store
 tsconfig.tsbuildinfo
+quize/
