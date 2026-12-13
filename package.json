@@ -16,6 +16,8 @@
     "db:backfill-embeddings": "tsx scripts/backfill-listing-embeddings.ts"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.2",

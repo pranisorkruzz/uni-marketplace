@@ -12,3 +12,4 @@ src/generated/prisma/
 .DS_Store
 tsconfig.tsbuildinfo
 quize/
+.neon
