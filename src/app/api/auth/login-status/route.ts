@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       user?.passwordHash ?? dummyPasswordHash,
     );
   } catch (error) {
-    console.error("College Admin login check failed", error);
+    console.error("Login status check failed", error);
     return Response.json(
       { error: "Login is temporarily unavailable. Please try again." },
       { status: 503 },

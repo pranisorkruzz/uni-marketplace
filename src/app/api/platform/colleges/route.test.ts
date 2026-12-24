@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handlers } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { GET, PATCH } from "./route";
-import { POST as checkCollegeAdminLogin } from "@/app/api/auth/college-admin-login/route";
+import { POST as checkLoginStatus } from "@/app/api/auth/login-status/route";
 
 const runId = randomUUID().slice(0, 8);
 const password = "test-password-for-platform-approval";
@@ -54,8 +54,8 @@ async function createCredentialsSession(email: string, role: "PLATFORM_ADMIN" | 
   return sessionCookie;
 }
 
-async function collegeAdminLogin(email: string) {
-  return checkCollegeAdminLogin(new Request("http://localhost/api/auth/college-admin-login", {
+async function loginStatus(email: string) {
+  return checkLoginStatus(new Request("http://localhost/api/auth/login-status", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -146,7 +146,7 @@ describe("Platform Admin College API authorization", () => {
     expect(queueResponse.status).toBe(200);
     expect(queue.colleges.some((college: { slug: string }) => college.slug === collegeSlugs[0])).toBe(true);
 
-    const pendingLogin = await collegeAdminLogin(collegeAdminEmails[0]);
+    const pendingLogin = await loginStatus(collegeAdminEmails[0]);
     expect(pendingLogin.status).toBe(403);
     expect(await pendingLogin.json()).toMatchObject({ status: "PENDING" });
 
@@ -155,7 +155,7 @@ describe("Platform Admin College API authorization", () => {
       body: JSON.stringify({ collegeId: collegeIds[0], action: "APPROVE" }),
     }));
     expect(approveResponse.status).toBe(200);
-    expect((await collegeAdminLogin(collegeAdminEmails[0])).status).toBe(200);
+    expect((await loginStatus(collegeAdminEmails[0])).status).toBe(200);
     await createCredentialsSession(collegeAdminEmails[0], "COLLEGE_ADMIN");
 
     const rejectResponse = await updateQueue(new NextRequest("http://localhost/api/platform/colleges", {
@@ -163,7 +163,7 @@ describe("Platform Admin College API authorization", () => {
       body: JSON.stringify({ collegeId: collegeIds[1], action: "REJECT", reason: "Please submit proof of registration." }),
     }));
     expect(rejectResponse.status).toBe(200);
-    const rejectedLogin = await collegeAdminLogin(collegeAdminEmails[1]);
+    const rejectedLogin = await loginStatus(collegeAdminEmails[1]);
     expect(rejectedLogin.status).toBe(403);
     expect(await rejectedLogin.json()).toMatchObject({ status: "REJECTED", reason: "Please submit proof of registration." });
 
@@ -172,7 +172,7 @@ describe("Platform Admin College API authorization", () => {
       body: JSON.stringify({ collegeId: collegeIds[2], action: "SUSPEND" }),
     }));
     expect(suspendResponse.status).toBe(200);
-    const suspendedLogin = await collegeAdminLogin(collegeAdminEmails[2]);
+    const suspendedLogin = await loginStatus(collegeAdminEmails[2]);
     expect(suspendedLogin.status).toBe(403);
     expect(await suspendedLogin.json()).toMatchObject({ status: "SUSPENDED" });
 

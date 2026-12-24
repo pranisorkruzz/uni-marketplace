@@ -6,7 +6,7 @@ const sessionState = vi.hoisted(() => ({ current: null as { user: { id: string; 
 vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof sessionState.current }) => unknown) => async (request: Request) => handler(Object.assign(request, { auth: sessionState.current })) }));
 
 import { GET, PATCH } from "./route";
-import { POST as checkLogin } from "../../auth/college-admin-login/route";
+import { POST as checkLogin } from "../../auth/login-status/route";
 import { POST as addAdmin } from "../admins/route";
 import { prisma } from "@/lib/prisma";
 import { POST as registerMember } from "../../members/register/route";
@@ -31,7 +31,7 @@ async function signup(collegeId: string, tag: string) {
   expect(response.status).toBe(201);
   return prisma.user.findUniqueOrThrow({ where: { email } });
 }
-async function login(email: string) { return checkLogin(new Request("http://localhost/api/auth/college-admin-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "secure-member-password" }) })); }
+async function login(email: string) { return checkLogin(new Request("http://localhost/api/auth/login-status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "secure-member-password" }) })); }
 
 describe("College Admin Member API with PostgreSQL", () => {
   beforeAll(async () => {

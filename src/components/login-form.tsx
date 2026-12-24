@@ -12,7 +12,7 @@ type LoginResult = {
   role?: "COLLEGE_ADMIN" | "PLATFORM_ADMIN" | "MEMBER";
 };
 
-export function CollegeAdminLoginForm() {
+export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,7 +25,7 @@ export function CollegeAdminLoginForm() {
     setResult(null);
 
     try {
-      const response = await fetch("/api/auth/college-admin-login", {
+      const response = await fetch("/api/auth/login-status", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password }),
