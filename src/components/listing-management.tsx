@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ListingCondition, ListingStatus } from "@/generated/prisma/client";
+import type { ListingCondition, ListingStatus } from "@/types/db";
 import { listingConditionLabels, formatListingPrice } from "@/lib/listing-format";
 
 type Category = { id: string; name: string };

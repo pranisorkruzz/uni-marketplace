@@ -8,6 +8,14 @@ import { flagMessageForReview } from "@/lib/conversation-safety";
 
 export const maxDuration = 20;
 
+function scheduleAfter(task: () => Promise<void>) {
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
+}
+
 export const GET = auth(async (request) => {
   const member = await requireActiveMember(request.auth?.user, "Sign in to view your Conversations.");
   if (member instanceof Response) return member;
@@ -59,7 +67,7 @@ export const POST = auth(async (request) => {
       select: { id: true },
     });
     const message = await createConversationMessage(conversation.id, member.id, messageText);
-    after(() => flagMessageForReview(conversation.id, message.id, member.id, messageText).catch((error) => console.error("Message safety classification failed.", error)));
+    scheduleAfter(() => flagMessageForReview(conversation.id, message.id, member.id, messageText).catch((error) => console.error("Message safety classification failed.", error)));
     return Response.json({ conversation, message }, { status: 201 });
   } catch (error) {
     console.error("Failed to start Conversation:", error);

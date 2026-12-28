@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
-import type { ListingCondition } from "@/generated/prisma/client";
+import type { ListingCondition } from "@/types/db";
 import { formatListingPrice, listingConditionLabels } from "@/lib/listing-format";
 import { ListingNotice } from "@/components/listing-notice";
 import { SaveListingButton } from "@/components/save-listing-button";

@@ -1,4 +1,4 @@
-import { MessageSafetyCategory } from "@/generated/prisma/client";
+import { MESSAGE_SAFETY_CATEGORIES, type MessageSafetyCategory } from "@/types/db";
 
 const EMBEDDING_MODEL = "@cf/baai/bge-large-en-v1.5";
 const CHAT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
@@ -49,10 +49,10 @@ type AIMessageSafetyClassification = MessageSafetyClassification | { category: "
 
 export function detectMessageSafetyConcern(body: string): MessageSafetyClassification | null {
   const text = body.toLowerCase();
-  if (/\b(whats?app|instagram|snapchat|telegram|discord|text me|call me|my number|dm me)\b/.test(text) || /(?:\+?\d[\d ().-]{7,}\d)/.test(body) || /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/.test(body)) return { category: MessageSafetyCategory.OFF_PLATFORM_CONTACT, reason: "Possible contact details or off-platform contact" };
-  if (/\b(meet|meeting|meetup|come|go)\b.{0,60}\b(outside|off campus|off-campus|outside college|bus station|hotel|room|house|home|park)\b|\b(outside|off campus|off-campus|bus station|hotel|room|house|home|park)\b.{0,60}\b(meet|meeting|meetup)\b/.test(text)) return { category: MessageSafetyCategory.OFF_CAMPUS_MEETUP, reason: "Possible request to meet away from campus" };
-  if (/\b(threaten|threatening|blackmail|stalk|follow you|come to your room|don't tell anyone|dont tell anyone|send a photo|send pics|pay first|advance payment|payment link|wire money|gift card)\b/.test(text)) return { category: MessageSafetyCategory.SCAM_UNSAFE_REQUEST, reason: "Possible unsafe request or suspicious payment" };
-  if (/\b(idiot|stupid|shut up|loser|hate you|kill you|hurt you|damn|fuck|bitch|bastard)\b/.test(text)) return { category: MessageSafetyCategory.ABUSIVE_LANGUAGE, reason: "Possible abusive or threatening language" };
+  if (/\b(whats?app|instagram|snapchat|telegram|discord|text me|call me|my number|dm me)\b/.test(text) || /(?:\+?\d[\d ().-]{7,}\d)/.test(body) || /[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/.test(body)) return { category: "OFF_PLATFORM_CONTACT", reason: "Possible contact details or off-platform contact" };
+  if (/\b(meet|meeting|meetup|come|go)\b.{0,60}\b(outside|off campus|off-campus|outside college|bus station|hotel|room|house|home|park)\b|\b(outside|off campus|off-campus|bus station|hotel|room|house|home|park)\b.{0,60}\b(meet|meeting|meetup)\b/.test(text)) return { category: "OFF_CAMPUS_MEETUP", reason: "Possible request to meet away from campus" };
+  if (/\b(threaten|threatening|blackmail|stalk|follow you|come to your room|don't tell anyone|dont tell anyone|send a photo|send pics|pay first|advance payment|payment link|wire money|gift card)\b/.test(text)) return { category: "SCAM_UNSAFE_REQUEST", reason: "Possible unsafe request or suspicious payment" };
+  if (/\b(idiot|stupid|shut up|loser|hate you|kill you|hurt you|damn|fuck|bitch|bastard)\b/.test(text)) return { category: "ABUSIVE_LANGUAGE", reason: "Possible abusive or threatening language" };
   return null;
 }
 
@@ -75,7 +75,7 @@ export async function classifyMessageSafety(body: string, context: Array<{ sende
     try { parsed = JSON.parse(match) as { category?: unknown; reason?: unknown }; } catch { return null; }
   }
   if (!parsed) return null;
-  const categories: string[] = Object.values(MessageSafetyCategory).filter((category) => category !== MessageSafetyCategory.USER_REPORTED);
+  const categories: string[] = MESSAGE_SAFETY_CATEGORIES.filter((category) => category !== "USER_REPORTED");
   if (parsed.category === "NONE") return { category: "NONE", reason: "" };
   if (typeof parsed.category !== "string" || !categories.includes(parsed.category) || typeof parsed.reason !== "string") return null;
   return { category: parsed.category as MessageSafetyCategory, reason: parsed.reason.slice(0, 300) };

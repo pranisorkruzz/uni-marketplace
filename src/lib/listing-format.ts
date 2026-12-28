@@ -1,4 +1,4 @@
-import type { ListingCondition } from "@/generated/prisma/client";
+import type { ListingCondition } from "@/types/db";
 
 export const listingConditionLabels: Record<ListingCondition, string> = {
   NEW: "New",

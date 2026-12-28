@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SiteWordmark } from "@/components/site-wordmark";
-import type { ListingCondition } from "@/generated/prisma/client";
+import type { ListingCondition } from "@/types/db";
 import { formatListingPrice, listingConditionLabels } from "@/lib/listing-format";
 import { ListingNotice } from "@/components/listing-notice";
 import { readJson } from "@/lib/read-json";

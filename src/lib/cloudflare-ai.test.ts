@@ -17,7 +17,7 @@ describe("Cloudflare AI helpers", () => {
   });
 
   it("flags sharing contact details for a human review without blocking the message", () => {
-    expect(detectMessageSafetyConcern("Message me on WhatsApp 9812345678")).toMatch(/contact/i);
+    expect(detectMessageSafetyConcern("Message me on WhatsApp 9812345678")).toMatchObject({ category: "OFF_PLATFORM_CONTACT", reason: expect.stringMatching(/contact/i) });
     expect(detectMessageSafetyConcern("Can we meet at the library entrance at noon?")).toBeNull();
   });
 });
