@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { deleteUploadedImages, insertUploadedImage } from "@/lib/db/queries/uploads";
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const formats = [
@@ -23,12 +23,11 @@ export async function saveListingPhotos(entries: FormDataEntryValue[]): Promise<
   const ids: string[] = [];
   try {
     for (const image of validated) {
-      const saved = await prisma.uploadedImage.create({ data: { data: Uint8Array.from(image.bytes), mimeType: image.mimeType } });
-      ids.push(saved.id);
+      ids.push(await insertUploadedImage(image.bytes, image.mimeType));
     }
     return ids.map((id) => `/api/uploads/${id}`);
   } catch (error) {
-    if (ids.length) await prisma.uploadedImage.deleteMany({ where: { id: { in: ids } } });
+    if (ids.length) await deleteUploadedImages(ids);
     throw error;
   }
 }
@@ -39,5 +38,5 @@ export async function removeListingPhotos(urls: string[]): Promise<void> {
     return match ? [match[1]] : [];
   });
   if (!ids.length) return;
-  await prisma.uploadedImage.deleteMany({ where: { id: { in: ids } } });
+  await deleteUploadedImages(ids);
 }

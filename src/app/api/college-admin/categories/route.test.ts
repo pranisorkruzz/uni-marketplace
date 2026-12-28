@@ -6,7 +6,8 @@ vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof s
 
 import { DELETE as deleteCategory, GET as getCategories, PATCH as renameCategory } from "./route";
 import { GET as getListings, PATCH as moderateListing } from "../listings/route";
-import { prisma } from "@/lib/prisma";
+import { closeDb, query } from "@/lib/db";
+import { createCategory, createCollege, createListing, createUser, deleteByIds } from "@/test/fixtures";
 
 const runId = randomUUID().slice(0, 8);
 const context = { params: Promise.resolve({}) };
@@ -27,39 +28,35 @@ let listingA: { id: string };
 let listingB: { id: string };
 const listingIds: string[] = [];
 const categoryIds: string[] = [];
-const emails: string[] = [];
+const userIds: string[] = [];
 
 describe("College Admin moderation with PostgreSQL", () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
-    collegeA = await prisma.college.create({ data: { name: `Ticket Seven A ${runId}`, slug: `ticket-seven-a-${runId}`, city: "Kathmandu", status: "ACTIVE" } });
-    collegeB = await prisma.college.create({ data: { name: `Ticket Seven B ${runId}`, slug: `ticket-seven-b-${runId}`, city: "Pokhara", status: "ACTIVE" } });
-    const adminEmailA = `admin-a-${runId}@example.edu.np`;
-    const adminEmailB = `admin-b-${runId}@example.edu.np`;
-    const memberEmailA = `member-a-${runId}@example.edu.np`;
-    const memberEmailB = `member-b-${runId}@example.edu.np`;
-    emails.push(adminEmailA, adminEmailB, memberEmailA, memberEmailB);
-    adminA = await prisma.user.create({ data: { name: "Admin A", email: adminEmailA, passwordHash: "unused", role: "COLLEGE_ADMIN", status: "ACTIVE", collegeId: collegeA.id } });
-    adminB = await prisma.user.create({ data: { name: "Admin B", email: adminEmailB, passwordHash: "unused", role: "COLLEGE_ADMIN", status: "ACTIVE", collegeId: collegeB.id } });
-    memberA = await prisma.user.create({ data: { name: "Member A", email: memberEmailA, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
-    memberB = await prisma.user.create({ data: { name: "Member B", email: memberEmailB, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeB.id } });
-    categoryA = await prisma.category.create({ data: { name: `Campus Books ${runId}`, slug: `campus-books-${runId}`, collegeId: collegeA.id } });
-    categoryB = await prisma.category.create({ data: { name: `Campus Gear ${runId}`, slug: `campus-gear-${runId}`, collegeId: collegeB.id } });
-    unusedCategoryA = await prisma.category.create({ data: { name: `Unused ${runId}`, slug: `unused-${runId}`, collegeId: collegeA.id } });
-    globalCategory = await prisma.category.create({ data: { name: `Global Default ${runId}`, slug: `global-default-${runId}`, collegeId: null } });
+    collegeA = await createCollege({ name: `Ticket Seven A ${runId}`, slug: `ticket-seven-a-${runId}`, city: "Kathmandu" });
+    collegeB = await createCollege({ name: `Ticket Seven B ${runId}`, slug: `ticket-seven-b-${runId}`, city: "Pokhara" });
+    adminA = await createUser({ name: "Admin A", email: `admin-a-${runId}@example.edu.np`, role: "COLLEGE_ADMIN", collegeId: collegeA.id });
+    adminB = await createUser({ name: "Admin B", email: `admin-b-${runId}@example.edu.np`, role: "COLLEGE_ADMIN", collegeId: collegeB.id });
+    memberA = await createUser({ name: "Member A", email: `member-a-${runId}@example.edu.np`, role: "MEMBER", collegeId: collegeA.id });
+    memberB = await createUser({ name: "Member B", email: `member-b-${runId}@example.edu.np`, role: "MEMBER", collegeId: collegeB.id });
+    userIds.push(adminA.id, adminB.id, memberA.id, memberB.id);
+    categoryA = await createCategory({ name: `Campus Books ${runId}`, slug: `campus-books-${runId}`, collegeId: collegeA.id });
+    categoryB = await createCategory({ name: `Campus Gear ${runId}`, slug: `campus-gear-${runId}`, collegeId: collegeB.id });
+    unusedCategoryA = await createCategory({ name: `Unused ${runId}`, slug: `unused-${runId}`, collegeId: collegeA.id });
+    globalCategory = await createCategory({ name: `Global Default ${runId}`, slug: `global-default-${runId}`, collegeId: null });
     categoryIds.push(categoryA.id, categoryB.id, unusedCategoryA.id, globalCategory.id);
-    listingA = await prisma.listing.create({ data: { title: `Active A ${runId}`, description: "An active Listing in College A.", price: 500, condition: "GOOD", photos: [], status: "AVAILABLE", collegeId: collegeA.id, sellerId: memberA.id, categoryId: categoryA.id } });
-    listingB = await prisma.listing.create({ data: { title: `Active B ${runId}`, description: "An active Listing in College B.", price: 700, condition: "FAIR", photos: [], status: "AVAILABLE", collegeId: collegeB.id, sellerId: memberB.id, categoryId: categoryB.id } });
+    listingA = await createListing({ title: `Active A ${runId}`, description: "An active Listing in College A.", price: 500, condition: "GOOD", status: "AVAILABLE", collegeId: collegeA.id, sellerId: memberA.id, categoryId: categoryA.id });
+    listingB = await createListing({ title: `Active B ${runId}`, description: "An active Listing in College B.", price: 700, condition: "FAIR", status: "AVAILABLE", collegeId: collegeB.id, sellerId: memberB.id, categoryId: categoryB.id });
     listingIds.push(listingA.id, listingB.id);
   });
 
   beforeEach(() => { sessionState.current = { user: { id: adminA.id, role: "COLLEGE_ADMIN", collegeId: collegeA.id } }; });
   afterAll(async () => {
-    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
-    await prisma.category.deleteMany({ where: { id: { in: categoryIds } } });
-    await prisma.user.deleteMany({ where: { email: { in: emails } } });
-    await prisma.college.deleteMany({ where: { id: { in: [collegeA.id, collegeB.id] } } });
-    await prisma.$disconnect();
+    await deleteByIds("Listing", listingIds);
+    await deleteByIds("Category", categoryIds);
+    await deleteByIds("User", userIds);
+    await deleteByIds("College", [collegeA.id, collegeB.id]);
+    await closeDb();
   });
 
   it("lists only custom Categories that belong to the signed-in College", async () => {
@@ -77,31 +74,31 @@ describe("College Admin moderation with PostgreSQL", () => {
   it("renames and deletes custom Categories without crossing Colleges or touching defaults", async () => {
     const renamed = await call(renameCategory, jsonRequest("http://localhost/api/college-admin/categories", "PATCH", { categoryId: categoryA.id, name: `Campus Textbooks ${runId}` }));
     expect(renamed.status).toBe(200);
-    expect(await prisma.category.findUniqueOrThrow({ where: { id: categoryA.id } })).toMatchObject({ name: `Campus Textbooks ${runId}` });
+    expect((await query(`SELECT "name" FROM "Category" WHERE "id" = $1`, [categoryA.id])).rows[0]).toMatchObject({ name: `Campus Textbooks ${runId}` });
 
     const foreignRename = await call(renameCategory, jsonRequest("http://localhost/api/college-admin/categories", "PATCH", { categoryId: categoryB.id, name: `Stolen ${runId}` }));
     expect(foreignRename.status).toBe(404);
-    expect(await prisma.category.findUniqueOrThrow({ where: { id: categoryB.id } })).toMatchObject({ name: categoryB.name });
+    expect((await query(`SELECT "name" FROM "Category" WHERE "id" = $1`, [categoryB.id])).rows[0]).toMatchObject({ name: categoryB.name });
 
     const globalRename = await call(renameCategory, jsonRequest("http://localhost/api/college-admin/categories", "PATCH", { categoryId: globalCategory.id, name: `Local Default ${runId}` }));
     expect(globalRename.status).toBe(404);
-    expect(await prisma.category.findUniqueOrThrow({ where: { id: globalCategory.id } })).toMatchObject({ name: globalCategory.name });
+    expect((await query(`SELECT "name" FROM "Category" WHERE "id" = $1`, [globalCategory.id])).rows[0]).toMatchObject({ name: globalCategory.name });
 
     const duplicateRename = await call(renameCategory, jsonRequest("http://localhost/api/college-admin/categories", "PATCH", { categoryId: unusedCategoryA.id, name: globalCategory.name }));
     expect(duplicateRename.status).toBe(409);
 
     const deleted = await call(deleteCategory, jsonRequest("http://localhost/api/college-admin/categories", "DELETE", { categoryId: unusedCategoryA.id }));
     expect(deleted.status).toBe(200);
-    expect(await prisma.category.findUnique({ where: { id: unusedCategoryA.id } })).toBeNull();
+    expect((await query(`SELECT "id" FROM "Category" WHERE "id" = $1`, [unusedCategoryA.id])).rowCount).toBe(0);
     categoryIds.splice(categoryIds.indexOf(unusedCategoryA.id), 1);
 
     const inUse = await call(deleteCategory, jsonRequest("http://localhost/api/college-admin/categories", "DELETE", { categoryId: categoryA.id }));
     expect(inUse.status).toBe(409);
-    expect(await prisma.category.findUnique({ where: { id: categoryA.id } })).not.toBeNull();
+    expect((await query(`SELECT "id" FROM "Category" WHERE "id" = $1`, [categoryA.id])).rowCount).toBe(1);
 
     const foreignDelete = await call(deleteCategory, jsonRequest("http://localhost/api/college-admin/categories", "DELETE", { categoryId: categoryB.id }));
     expect(foreignDelete.status).toBe(404);
-    expect(await prisma.category.findUnique({ where: { id: categoryB.id } })).not.toBeNull();
+    expect((await query(`SELECT "id" FROM "Category" WHERE "id" = $1`, [categoryB.id])).rowCount).toBe(1);
   });
 
   it("removes active Listings only within the College", async () => {
@@ -114,11 +111,11 @@ describe("College Admin moderation with PostgreSQL", () => {
     const removed = await call(moderateListing, jsonRequest("http://localhost/api/college-admin/listings", "PATCH", { listingId: listingA.id, action: "REMOVE", reason: "No longer relevant to campus." }));
     expect(removed.status).toBe(200);
     expect(await removed.json()).toMatchObject({ status: "REMOVED", reviewReason: "No longer relevant to campus." });
-    expect(await prisma.listing.findUniqueOrThrow({ where: { id: listingA.id } })).toMatchObject({ status: "REMOVED", reviewReason: "No longer relevant to campus." });
+    expect((await query(`SELECT "status", "reviewReason" FROM "Listing" WHERE "id" = $1`, [listingA.id])).rows[0]).toMatchObject({ status: "REMOVED", reviewReason: "No longer relevant to campus." });
 
     const foreignRemoval = await call(moderateListing, jsonRequest("http://localhost/api/college-admin/listings", "PATCH", { listingId: listingB.id, action: "REMOVE" }));
     expect(foreignRemoval.status).toBe(404);
-    expect(await prisma.listing.findUniqueOrThrow({ where: { id: listingB.id } })).toMatchObject({ status: "AVAILABLE" });
+    expect((await query(`SELECT "status" FROM "Listing" WHERE "id" = $1`, [listingB.id])).rows[0]).toMatchObject({ status: "AVAILABLE" });
 
     const repeatedRemoval = await call(moderateListing, jsonRequest("http://localhost/api/college-admin/listings", "PATCH", { listingId: listingA.id, action: "REMOVE" }));
     expect(repeatedRemoval.status).toBe(404);
@@ -129,8 +126,8 @@ describe("College Admin moderation with PostgreSQL", () => {
     expect((await call(getCategories, new Request("http://localhost/api/college-admin/categories"))).status).toBe(403);
 
     sessionState.current = { user: { id: adminB.id, role: "COLLEGE_ADMIN", collegeId: collegeB.id } };
-    await prisma.user.update({ where: { id: adminB.id }, data: { status: "SUSPENDED" } });
+    await query(`UPDATE "User" SET "status" = 'SUSPENDED' WHERE "id" = $1`, [adminB.id]);
     expect((await call(getCategories, new Request("http://localhost/api/college-admin/categories"))).status).toBe(403);
-    await prisma.user.update({ where: { id: adminB.id }, data: { status: "ACTIVE" } });
+    await query(`UPDATE "User" SET "status" = 'ACTIVE' WHERE "id" = $1`, [adminB.id]);
   });
 });

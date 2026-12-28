@@ -6,7 +6,8 @@ vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof s
 
 import { GET, POST } from "./route";
 import { DELETE } from "./[listingId]/route";
-import { prisma } from "@/lib/prisma";
+import { closeDb } from "@/lib/db";
+import { createCategory, createCollege, createListing, createUser, deleteByIds } from "@/test/fixtures";
 
 const runId = randomUUID().slice(0, 8);
 const call = (handler: unknown, request: Request, context?: unknown) => Reflect.apply(handler as (...args: unknown[]) => unknown, undefined, context ? [request, context] : [request]) as Promise<Response>;
@@ -21,21 +22,21 @@ let foreignListing: { id: string };
 describe("Saved Listing APIs", () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
-    college = await prisma.college.create({ data: { name: `Saved ${runId}`, slug: `saved-${runId}`, city: "Kathmandu", status: "ACTIVE" } });
-    otherCollege = await prisma.college.create({ data: { name: `Other ${runId}`, slug: `other-saved-${runId}`, city: "Pokhara", status: "ACTIVE" } });
-    member = await prisma.user.create({ data: { name: "Save Member", email: `save-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: college.id } });
-    otherMember = await prisma.user.create({ data: { name: "Other Member", email: `other-save-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: otherCollege.id } });
-    category = await prisma.category.create({ data: { name: `Books ${runId}`, slug: `books-saved-${runId}`, collegeId: college.id } });
-    const otherCategory = await prisma.category.create({ data: { name: `Other Books ${runId}`, slug: `books-other-${runId}`, collegeId: otherCollege.id } });
-    listing = await prisma.listing.create({ data: { title: `Book ${runId}`, description: "A saved test listing.", price: 500, condition: "GOOD", status: "AVAILABLE", collegeId: college.id, sellerId: member.id, categoryId: category.id } });
-    foreignListing = await prisma.listing.create({ data: { title: `Foreign ${runId}`, description: "A listing in another College.", price: 500, condition: "GOOD", status: "AVAILABLE", collegeId: otherCollege.id, sellerId: otherMember.id, categoryId: otherCategory.id } });
+    college = await createCollege({ name: `Saved ${runId}`, slug: `saved-${runId}`, city: "Kathmandu" });
+    otherCollege = await createCollege({ name: `Other ${runId}`, slug: `other-saved-${runId}`, city: "Pokhara" });
+    member = await createUser({ name: "Save Member", email: `save-${runId}@example.edu.np`, role: "MEMBER", collegeId: college.id });
+    otherMember = await createUser({ name: "Other Member", email: `other-save-${runId}@example.edu.np`, role: "MEMBER", collegeId: otherCollege.id });
+    category = await createCategory({ name: `Books ${runId}`, slug: `books-saved-${runId}`, collegeId: college.id });
+    const otherCategory = await createCategory({ name: `Other Books ${runId}`, slug: `books-other-${runId}`, collegeId: otherCollege.id });
+    listing = await createListing({ title: `Book ${runId}`, description: "A saved test listing.", price: 500, condition: "GOOD", status: "AVAILABLE", collegeId: college.id, sellerId: member.id, categoryId: category.id });
+    foreignListing = await createListing({ title: `Foreign ${runId}`, description: "A listing in another College.", price: 500, condition: "GOOD", status: "AVAILABLE", collegeId: otherCollege.id, sellerId: otherMember.id, categoryId: otherCategory.id });
   });
   beforeEach(() => { sessionState.current = { user: { id: member.id, role: "MEMBER", collegeId: college.id } }; });
   afterAll(async () => {
     if (college && otherCollege) {
-      await prisma.college.deleteMany({ where: { id: { in: [college.id, otherCollege.id] } } });
+      await deleteByIds("College", [college.id, otherCollege.id]);
     }
-    await prisma.$disconnect();
+    await closeDb();
   });
 
   it("requires an active Member", async () => {

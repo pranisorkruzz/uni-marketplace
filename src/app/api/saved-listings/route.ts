@@ -1,28 +1,13 @@
 import { auth } from "@/auth";
-import { ListingStatus } from "@/generated/prisma/client";
 import { requireActiveMember } from "@/lib/member-access";
-import { prisma } from "@/lib/prisma";
+import { findSavableListing, listSavedListings, saveListing } from "@/lib/db/queries/saved-listings";
 
 export const GET = auth(async (request) => {
   const member = await requireActiveMember(request.auth?.user, "Sign in to view Saved Listings.");
   if (member instanceof Response) return member;
 
-  const savedListings = await prisma.savedListing.findMany({
-    where: { memberId: member.id, listing: { collegeId: member.collegeId } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: {
-      createdAt: true,
-      listing: {
-        select: {
-          id: true, title: true, price: true, condition: true, status: true, photos: true,
-          category: { select: { id: true, name: true } },
-          seller: { select: { name: true } },
-        },
-      },
-    },
-  });
-
-  return Response.json({ savedListings: savedListings.map(({ createdAt, listing }) => ({ ...listing, member: listing.seller, savedAt: createdAt })) });
+  const savedListings = await listSavedListings(member.id, member.collegeId);
+  return Response.json({ savedListings });
 });
 
 export const POST = auth(async (request) => {
@@ -35,21 +20,9 @@ export const POST = auth(async (request) => {
     return Response.json({ error: "Enter a Listing to save." }, { status: 400 });
   }
 
-  const listing = await prisma.listing.findFirst({
-    where: {
-      id: body.listingId,
-      collegeId: member.collegeId,
-      status: { in: [ListingStatus.AVAILABLE, ListingStatus.RESERVED] },
-      seller: { role: "MEMBER", status: "ACTIVE", collegeId: member.collegeId },
-    },
-    select: { id: true },
-  });
+  const listing = await findSavableListing(body.listingId, member.collegeId);
   if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
 
-  await prisma.savedListing.upsert({
-    where: { memberId_listingId: { memberId: member.id, listingId: listing.id } },
-    create: { memberId: member.id, listingId: listing.id },
-    update: {},
-  });
+  await saveListing(member.id, listing.id);
   return Response.json({ saved: true });
 });
