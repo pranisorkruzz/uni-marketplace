@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { findMemberConversation } from "@/lib/conversation-access";
-import { prisma } from "@/lib/prisma";
+import { listConversationMessages } from "@/lib/db/queries/conversations";
 import { ConversationThread } from "@/components/conversation-thread";
 import { ConversationInbox } from "@/components/conversation-inbox";
 import type { ConversationDetails, ConversationMessage } from "@/lib/conversation-types";
@@ -12,11 +12,7 @@ export default async function ConversationPage({ params }: PageProps<"/messages/
   if (session?.user.role !== "MEMBER" || !session.user.collegeId) redirect("/login");
   const [conversation, messages] = await Promise.all([
     findMemberConversation(id, session.user.id, session.user.collegeId),
-    prisma.message.findMany({
-      where: { conversationId: id },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { id: true, body: true, senderId: true, createdAt: true },
-    }),
+    listConversationMessages(id),
   ]);
   if (!conversation) redirect("/messages");
   const initialDetails: ConversationDetails = {

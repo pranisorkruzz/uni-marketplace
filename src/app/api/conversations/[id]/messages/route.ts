@@ -1,11 +1,10 @@
 import { auth } from "@/auth";
 import { after } from "next/server";
-import { ListingStatus } from "@/generated/prisma/client";
 import { requireMember } from "@/lib/member-access";
 import { createConversationMessage } from "@/lib/conversation-message";
 import { findMemberConversation } from "@/lib/conversation-access";
-import { prisma } from "@/lib/prisma";
 import { isConversationBlocked, flagMessageForReview } from "@/lib/conversation-safety";
+import { listConversationMessages } from "@/lib/db/queries/conversations";
 
 export const maxDuration = 20;
 
@@ -24,12 +23,7 @@ export const GET = auth(async (request, context: RouteContext<"/api/conversation
   const conversation = await findMemberConversation(id, member.id, member.collegeId);
   if (!conversation) return Response.json({ error: "Conversation not found." }, { status: 404 });
   const afterId = new URL(request.url).searchParams.get("after");
-  const messages = await prisma.message.findMany({
-    where: { conversationId: id },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    ...(afterId ? { cursor: { id: afterId }, skip: 1 } : {}),
-    select: { id: true, body: true, senderId: true, createdAt: true },
-  });
+  const messages = await listConversationMessages(id, afterId ?? undefined);
   return Response.json({ messages });
 });
 
@@ -39,7 +33,7 @@ export const POST = auth(async (request, context: RouteContext<"/api/conversatio
   const { id } = await context.params;
   const conversation = await findMemberConversation(id, member.id, member.collegeId);
   if (!conversation) return Response.json({ error: "Conversation not found." }, { status: 404 });
-  if (conversation.listing.status !== ListingStatus.AVAILABLE && conversation.listing.status !== ListingStatus.RESERVED) {
+  if (conversation.listing.status !== "AVAILABLE" && conversation.listing.status !== "RESERVED") {
     return Response.json({ error: "This Listing is no longer active." }, { status: 400 });
   }
   if (await isConversationBlocked(id, member.id)) return Response.json({ error: "Messaging is unavailable for this conversation." }, { status: 403 });

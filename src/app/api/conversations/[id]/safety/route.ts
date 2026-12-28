@@ -2,7 +2,7 @@ import { auth } from "@/auth";
 import { requireActiveMember } from "@/lib/member-access";
 import { findMemberConversation } from "@/lib/conversation-access";
 import { reportConversation } from "@/lib/conversation-safety";
-import { prisma } from "@/lib/prisma";
+import { saveUserBlock } from "@/lib/db/queries/conversations";
 
 export const POST = auth(async (request, context: RouteContext<"/api/conversations/[id]/safety">) => {
   const member = await requireActiveMember(request.auth?.user, "Sign in to manage chat safety.");
@@ -15,7 +15,7 @@ export const POST = auth(async (request, context: RouteContext<"/api/conversatio
   if (!body || typeof body !== "object" || !("action" in body) || (body.action !== "REPORT" && body.action !== "BLOCK")) return Response.json({ error: "Choose report or block." }, { status: 400 });
   const otherId = conversation.buyerId === member.id ? conversation.seller.id : conversation.buyer.id;
   if (body.action === "BLOCK") {
-    await prisma.userBlock.upsert({ where: { blockerId_blockedId: { blockerId: member.id, blockedId: otherId } }, create: { blockerId: member.id, blockedId: otherId }, update: {} });
+    await saveUserBlock(member.id, otherId);
     return Response.json({ blocked: true });
   }
   const reason = "reason" in body && typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : "";

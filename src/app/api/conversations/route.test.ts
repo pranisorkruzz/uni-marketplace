@@ -8,7 +8,8 @@ import { GET, POST } from "./route";
 import { GET as getConversation } from "./[id]/route";
 import { GET as getMessages, POST as postMessage } from "./[id]/messages/route";
 import { POST as postSafety } from "./[id]/safety/route";
-import { prisma } from "@/lib/prisma";
+import { closeDb, query } from "@/lib/db";
+import { createCategory, createCollege, createListing, createUser, deleteByIds } from "@/test/fixtures";
 
 const runId = randomUUID().slice(0, 8);
 let collegeA: { id: string };
@@ -30,28 +31,28 @@ describe("Marketplace Conversations and Messages APIs with PostgreSQL", () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
     for (const slug of [`ca-${runId}`, `cb-${runId}`]) {
-      const college = await prisma.college.create({ data: { name: slug, slug, city: "Kathmandu", status: "ACTIVE" } });
+      const college = await createCollege({ name: slug, slug, city: "Kathmandu" });
       collegeIds.push(college.id);
       if (slug.startsWith("ca-")) collegeA = college; else collegeB = college;
     }
-    buyer = await prisma.user.create({ data: { name: "Buyer", email: `buyer-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
-    seller = await prisma.user.create({ data: { name: "Seller", email: `seller-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
-    thirdMember = await prisma.user.create({ data: { name: "Third", email: `third-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
-    foreignMember = await prisma.user.create({ data: { name: "Other", email: `other-${runId}@example.com`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeB.id } });
-    const categoryA = await prisma.category.create({ data: { name: `Books ${runId}`, slug: `books-${runId}`, collegeId: collegeA.id } });
-    const categoryB = await prisma.category.create({ data: { name: `Books B ${runId}`, slug: `books-b-${runId}`, collegeId: collegeB.id } });
-    ownListing = await prisma.listing.create({ data: { title: "A book", description: "A book", price: 500, condition: "GOOD", status: "AVAILABLE", photos: ["/book.jpg"], collegeId: collegeA.id, sellerId: seller.id, categoryId: categoryA.id } });
-    foreignListing = await prisma.listing.create({ data: { title: "Foreign book", description: "A book", price: 500, condition: "GOOD", status: "AVAILABLE", photos: [], collegeId: collegeB.id, sellerId: foreignMember.id, categoryId: categoryB.id } });
+    buyer = await createUser({ name: "Buyer", email: `buyer-${runId}@example.com`, role: "MEMBER", collegeId: collegeA.id });
+    seller = await createUser({ name: "Seller", email: `seller-${runId}@example.com`, role: "MEMBER", collegeId: collegeA.id });
+    thirdMember = await createUser({ name: "Third", email: `third-${runId}@example.com`, role: "MEMBER", collegeId: collegeA.id });
+    foreignMember = await createUser({ name: "Other", email: `other-${runId}@example.com`, role: "MEMBER", collegeId: collegeB.id });
+    const categoryA = await createCategory({ name: `Books ${runId}`, slug: `books-${runId}`, collegeId: collegeA.id });
+    const categoryB = await createCategory({ name: `Books B ${runId}`, slug: `books-b-${runId}`, collegeId: collegeB.id });
+    ownListing = await createListing({ title: "A book", description: "A book", price: 500, condition: "GOOD", status: "AVAILABLE", photos: ["/book.jpg"], collegeId: collegeA.id, sellerId: seller.id, categoryId: categoryA.id });
+    foreignListing = await createListing({ title: "Foreign book", description: "A book", price: 500, condition: "GOOD", status: "AVAILABLE", photos: [], collegeId: collegeB.id, sellerId: foreignMember.id, categoryId: categoryB.id });
     listingIds.push(ownListing.id, foreignListing.id);
   });
   beforeEach(() => { sessionState.current = { user: { id: buyer.id, role: "MEMBER", collegeId: collegeA.id } }; });
   afterAll(async () => {
-    await prisma.conversation.deleteMany({ where: { id: { in: conversationIds } } });
-    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
-    await prisma.user.deleteMany({ where: { collegeId: { in: collegeIds } } });
-    await prisma.category.deleteMany({ where: { collegeId: { in: collegeIds } } });
-    await prisma.college.deleteMany({ where: { id: { in: collegeIds } } });
-    await prisma.$disconnect();
+    await deleteByIds("Conversation", conversationIds);
+    await deleteByIds("Listing", listingIds);
+    await query(`DELETE FROM "User" WHERE "collegeId" = ANY($1::text[])`, [collegeIds]);
+    await query(`DELETE FROM "Category" WHERE "collegeId" = ANY($1::text[])`, [collegeIds]);
+    await deleteByIds("College", collegeIds);
+    await closeDb();
   });
 
   it("creates one conversation per Listing and buyer and persists Messages", async () => {
@@ -113,45 +114,45 @@ describe("Marketplace Conversations and Messages APIs with PostgreSQL", () => {
     const send = await invoke(postMessage, request({ message: "One more thing" }), conversation.id);
     expect(send.status).toBe(403);
     expect((await send.json()).error).toMatch(/unavailable/i);
-    await prisma.userBlock.deleteMany({ where: { blockerId: buyer.id, blockedId: seller.id } });
+    await query(`DELETE FROM "UserBlock" WHERE "blockerId" = $1 AND "blockedId" = $2`, [buyer.id, seller.id]);
   });
 
   it("allows Messages on a Reserved Listing but blocks inactive ones", async () => {
     const started = await invoke(POST, request({ listingId: ownListing.id, message: "Still available?" }));
     const { conversation } = await started.json();
     conversationIds.push(conversation.id);
-    await prisma.listing.update({ where: { id: ownListing.id }, data: { status: "RESERVED" } });
+    await query(`UPDATE "Listing" SET "status" = 'RESERVED', "updatedAt" = NOW() WHERE "id" = $1`, [ownListing.id]);
     try {
       expect((await invoke(postMessage, request({ message: "Can I pick it up tomorrow?" }), conversation.id)).status).toBe(201);
     } finally {
-      await prisma.listing.update({ where: { id: ownListing.id }, data: { status: "SOLD" } });
+      await query(`UPDATE "Listing" SET "status" = 'SOLD', "updatedAt" = NOW() WHERE "id" = $1`, [ownListing.id]);
     }
     try {
       const reply = await invoke(postMessage, request({ message: "Following up" }), conversation.id);
       expect(reply.status).toBe(400);
       expect((await invoke(getMessages, new Request(`http://localhost/api/conversations/${conversation.id}/messages`), conversation.id)).status).toBe(200);
     } finally {
-      await prisma.listing.update({ where: { id: ownListing.id }, data: { status: "AVAILABLE" } });
+      await query(`UPDATE "Listing" SET "status" = 'AVAILABLE', "updatedAt" = NOW() WHERE "id" = $1`, [ownListing.id]);
     }
   });
 
   it("rejects suspended or pending Members and inactive Colleges", async () => {
-    await prisma.user.update({ where: { id: buyer.id }, data: { status: "SUSPENDED" } });
+    await query(`UPDATE "User" SET "status" = 'SUSPENDED' WHERE "id" = $1`, [buyer.id]);
     try {
       expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
     } finally {
-      await prisma.user.update({ where: { id: buyer.id }, data: { status: "PENDING" } });
+      await query(`UPDATE "User" SET "status" = 'PENDING' WHERE "id" = $1`, [buyer.id]);
     }
     try {
       expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
     } finally {
-      await prisma.user.update({ where: { id: buyer.id }, data: { status: "ACTIVE" } });
+      await query(`UPDATE "User" SET "status" = 'ACTIVE' WHERE "id" = $1`, [buyer.id]);
     }
-    await prisma.college.update({ where: { id: collegeA.id }, data: { status: "PENDING" } });
+    await query(`UPDATE "College" SET "status" = 'PENDING' WHERE "id" = $1`, [collegeA.id]);
     try {
       expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
     } finally {
-      await prisma.college.update({ where: { id: collegeA.id }, data: { status: "ACTIVE" } });
+      await query(`UPDATE "College" SET "status" = 'ACTIVE' WHERE "id" = $1`, [collegeA.id]);
     }
   });
 });
