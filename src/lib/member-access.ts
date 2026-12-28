@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { isActiveMemberInCollege } from "@/lib/db/queries/users";
 
 type MemberIdentity = { id: string; role?: string; collegeId?: string | null };
 
@@ -11,11 +11,7 @@ export function requireMember(user: MemberIdentity | undefined, signInMessage: s
 }
 
 export async function isActiveMember(id: string, collegeId: string): Promise<boolean> {
-  const member = await prisma.user.findFirst({
-    where: { id, role: "MEMBER", status: "ACTIVE", collegeId, college: { status: "ACTIVE" } },
-    select: { id: true },
-  });
-  return member !== null;
+  return isActiveMemberInCollege(id, collegeId);
 }
 
 export async function requireActiveMember(user: MemberIdentity | undefined, signInMessage: string) {

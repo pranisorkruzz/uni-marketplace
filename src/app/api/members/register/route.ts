@@ -1,6 +1,8 @@
 import { hash } from "bcryptjs";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { findActiveCollegeById } from "@/lib/db/queries/colleges";
+import { createPendingMember, findMemberStatusByStudentId, findUserStatusByEmail } from "@/lib/db/queries/users";
+import { isUniqueViolation } from "@/lib/db/errors";
 
 const schema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -17,26 +19,24 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(body);
   if (!parsed.success) return Response.json({ error: "Check your details and try again.", fields: parsed.error.flatten().fieldErrors }, { status: 400 });
   const data = parsed.data;
-  const college = await prisma.college.findFirst({ where: { id: data.collegeId, status: "ACTIVE" }, select: { id: true } });
+  const college = await findActiveCollegeById(data.collegeId);
   if (!college) return Response.json({ error: "Choose an active College." }, { status: 400 });
   try {
-    const user = await prisma.user.create({ data: {
-      name: data.name, email: data.email, passwordHash: await hash(data.password, 10),
-      role: "MEMBER", status: "PENDING", collegeId: college.id,
-      studentId: data.studentId, departmentBatch: data.departmentBatch,
-    }, select: { id: true, status: true } });
+    const user = await createPendingMember({
+      name: data.name,
+      email: data.email,
+      passwordHash: await hash(data.password, 10),
+      collegeId: college.id,
+      studentId: data.studentId,
+      departmentBatch: data.departmentBatch,
+    });
     return Response.json({ member: user }, { status: 201 });
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
-      const removedByEmail = await prisma.user.findUnique({ where: { email: data.email }, select: { status: true } });
-      if (removedByEmail?.status === "REMOVED") {
+    if (isUniqueViolation(error)) {
+      if (await findUserStatusByEmail(data.email) === "REMOVED") {
         return Response.json({ error: "This email has been removed by the admins." }, { status: 403 });
       }
-      const removedByStudentId = await prisma.user.findUnique({
-        where: { collegeId_studentId: { collegeId: college.id, studentId: data.studentId } },
-        select: { status: true },
-      });
-      if (removedByStudentId?.status === "REMOVED") {
+      if (await findMemberStatusByStudentId(college.id, data.studentId) === "REMOVED") {
         return Response.json({ error: "This Student ID has been removed by the admins." }, { status: 403 });
       }
       return Response.json({ error: "This email or ID is already in use." }, { status: 409 });

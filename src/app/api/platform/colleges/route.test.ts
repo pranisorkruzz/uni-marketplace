@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handlers } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { closeDb, query } from "@/lib/db";
+import { createCollege, createUser } from "@/test/fixtures";
 import { GET, PATCH } from "./route";
 import { POST as checkLoginStatus } from "@/app/api/auth/login-status/route";
 
@@ -77,34 +78,29 @@ describe("Platform Admin College API authorization", () => {
       throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
     }
     const passwordHash = await hash(password, 10);
-    await prisma.user.create({
-      data: {
-        name: "Platform Admin Test",
-        email: platformEmail,
-        passwordHash,
-        role: "PLATFORM_ADMIN",
-        status: "ACTIVE",
-      },
+    await createUser({
+      name: "Platform Admin Test",
+      email: platformEmail,
+      passwordHash,
+      role: "PLATFORM_ADMIN",
+      status: "ACTIVE",
     });
 
     for (let index = 0; index < collegeSlugs.length; index += 1) {
       const status = index === 3 ? "ACTIVE" : "PENDING";
-      const college = await prisma.college.create({
-        data: {
-          name: `Approval Test ${collegeSlugs[index]}`,
-          slug: collegeSlugs[index],
-          city: "Kathmandu",
-          status,
-          admins: {
-            create: {
-              name: "College Admin Test",
-              email: collegeAdminEmails[index],
-              passwordHash,
-              role: "COLLEGE_ADMIN",
-              status,
-            },
-          },
-        },
+      const college = await createCollege({
+        name: `Approval Test ${collegeSlugs[index]}`,
+        slug: collegeSlugs[index],
+        city: "Kathmandu",
+        status,
+      });
+      await createUser({
+        name: "College Admin Test",
+        email: collegeAdminEmails[index],
+        passwordHash,
+        role: "COLLEGE_ADMIN",
+        status,
+        collegeId: college.id,
       });
       collegeIds[index] = college.id;
     }
@@ -114,9 +110,9 @@ describe("Platform Admin College API authorization", () => {
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { email: { in: [platformEmail, ...collegeAdminEmails] } } });
-    await prisma.college.deleteMany({ where: { slug: { in: collegeSlugs } } });
-    await prisma.$disconnect();
+    await query(`DELETE FROM "User" WHERE "email" = ANY($1::text[])`, [[platformEmail, ...collegeAdminEmails]]);
+    await query(`DELETE FROM "College" WHERE "slug" = ANY($1::text[])`, [collegeSlugs]);
+    await closeDb();
   });
 
   it("denies an unsigned request to the approval queue", async () => {

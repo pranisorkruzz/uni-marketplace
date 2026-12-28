@@ -1,5 +1,5 @@
 import { compare } from "bcryptjs";
-import { prisma } from "@/lib/prisma";
+import { findUserWithCollegeByEmail } from "@/lib/db/queries/users";
 
 const dummyPasswordHash =
   "$2b$10$C6UzMDM.H6dfI/f/IKcEe.4GQf7Tq2gW2s2P7BjyUgj.bGzMl9S5e";
@@ -41,18 +41,23 @@ export async function POST(request: Request) {
   let user;
   let passwordMatches: boolean;
   try {
-    user = await prisma.user.findUnique({
-      where: { email },
-      select: {
-        passwordHash: true,
-        role: true,
-        status: true,
-        statusReason: true,
-        college: {
-          select: { id: true, name: true, status: true, statusReason: true },
-        },
-      },
-    });
+    const row = await findUserWithCollegeByEmail(email);
+    user = row
+      ? {
+          passwordHash: row.passwordHash,
+          role: row.role,
+          status: row.status,
+          statusReason: row.statusReason,
+          college: row.collegeId
+            ? {
+                id: row.collegeId,
+                name: row.collegeName ?? "",
+                status: row.collegeStatus ?? "PENDING",
+                statusReason: row.collegeStatusReason,
+              }
+            : null,
+        }
+      : null;
     passwordMatches = await compare(
       password,
       user?.passwordHash ?? dummyPasswordHash,

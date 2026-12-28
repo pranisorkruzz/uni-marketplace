@@ -1,22 +1,13 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { getCollegeById } from "@/lib/db/queries/colleges";
 import { CollegeAdminsPanel } from "@/components/college-admin-panels";
 
 export default async function CollegeAdminCollegesPage() {
   const session = await auth();
   const collegeId = session?.user.collegeId;
   if (!collegeId) redirect("/login");
-  const college = await prisma.college.findUnique({
-    where: { id: collegeId },
-    select: {
-      name: true,
-      city: true,
-      slug: true,
-      status: true,
-      createdAt: true,
-    },
-  });
+  const college = await getCollegeById(collegeId);
   if (!college) redirect("/login");
   return (
     <>

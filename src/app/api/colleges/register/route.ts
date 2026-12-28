@@ -1,6 +1,7 @@
 import { hash } from "bcryptjs";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { createCollegeAndInitialAdmin } from "@/lib/db/queries/colleges";
+import { uniqueViolationConstraint } from "@/lib/db/errors";
 
 export const runtime = "nodejs";
 
@@ -37,30 +38,13 @@ const registrationSchema = z.object({
 function uniqueConflictField(
   error: unknown,
 ): "slug" | "adminEmail" | undefined {
-  if (
-    typeof error !== "object" ||
-    error === null ||
-    !("code" in error) ||
-    error.code !== "P2002"
-  )
-    return;
-
-  const target =
-    "meta" in error &&
-    typeof error.meta === "object" &&
-    error.meta !== null &&
-    "target" in error.meta
-      ? error.meta.target
-      : undefined;
-  const details = "message" in error ? String(error.message) : "";
-  const fields = Array.isArray(target)
-    ? target.map(String)
-    : [String(target ?? ""), details];
-
-  if (fields.some((field) => field.toLowerCase().includes("slug")))
-    return "slug";
-  if (fields.some((field) => field.toLowerCase().includes("email")))
-    return "adminEmail";
+  const constraint = uniqueViolationConstraint(error);
+  if (constraint === "College_slug_key") return "slug";
+  if (constraint === "User_email_key") return "adminEmail";
+  const details = typeof error === "object" && error !== null && "detail" in error ? String(error.detail) : "";
+  if (details.toLowerCase().includes("slug")) return "slug";
+  if (details.toLowerCase().includes("email")) return "adminEmail";
+  return undefined;
 }
 
 export async function POST(request: Request) {
@@ -90,23 +74,13 @@ export async function POST(request: Request) {
   const passwordHash = await hash(password, 10);
 
   try {
-    const college = await prisma.college.create({
-      data: {
-        name: collegeName,
-        slug,
-        city,
-        status: "PENDING",
-        admins: {
-          create: {
-            name: adminName,
-            email: adminEmail,
-            passwordHash,
-            role: "COLLEGE_ADMIN",
-            status: "PENDING",
-          },
-        },
-      },
-      select: { name: true, slug: true, status: true },
+    const college = await createCollegeAndInitialAdmin({
+      collegeName,
+      slug,
+      city,
+      adminName,
+      adminEmail,
+      passwordHash,
     });
 
     return Response.json({ college, status: college.status }, { status: 201 });

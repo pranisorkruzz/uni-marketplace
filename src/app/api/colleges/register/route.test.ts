@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { POST } from "./route";
-import { prisma } from "@/lib/prisma";
+import { closeDb, query } from "@/lib/db";
 
 const runId = randomUUID().slice(0, 8);
 const registeredSlugs: string[] = [];
@@ -35,9 +35,9 @@ describe("college registration route with PostgreSQL", () => {
   });
 
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { email: { in: adminEmails } } });
-    await prisma.college.deleteMany({ where: { slug: { in: registeredSlugs } } });
-    await prisma.$disconnect();
+    await query(`DELETE FROM "User" WHERE "email" = ANY($1::text[])`, [adminEmails]);
+    await query(`DELETE FROM "College" WHERE "slug" = ANY($1::text[])`, [registeredSlugs]);
+    await closeDb();
   });
 
   it("persists a pending College and its pending initial College Admin", async () => {
@@ -47,10 +47,23 @@ describe("college registration route with PostgreSQL", () => {
 
     const response = await submit(input);
     const payload = await response.json();
-    const college = await prisma.college.findUnique({
-      where: { slug: input.slug },
-      include: { admins: true },
-    });
+    const collegeResult = await query<{
+      id: string;
+      name: string;
+      slug: string;
+      city: string;
+      status: string;
+      admins: Array<{ name: string; email: string; role: string; status: string; passwordHash: string }>;
+    }>(
+      `SELECT c."id", c."name", c."slug", c."city", c."status",
+              COALESCE(json_agg(json_build_object('name', u."name", 'email', u."email", 'role', u."role", 'status', u."status", 'passwordHash', u."passwordHash")) FILTER (WHERE u."id" IS NOT NULL), '[]'::json) AS "admins"
+       FROM "College" c
+       LEFT JOIN "User" u ON u."collegeId" = c."id"
+       WHERE c."slug" = $1
+       GROUP BY c."id"`,
+      [input.slug],
+    );
+    const college = collegeResult.rows[0] ?? null;
 
     expect(response.status).toBe(201);
     expect(payload.status).toBe("PENDING");
@@ -72,7 +85,11 @@ describe("college registration route with PostgreSQL", () => {
     expect((await submit(existing)).status).toBe(201);
 
     const response = await submit(registration({ slug: existing.slug, adminEmail: `slug-other-${runId}@example.edu.np` }));
-    const adminCount = await prisma.user.count({ where: { college: { slug: existing.slug } } });
+    const adminCountResult = await query<{ count: number }>(
+      `SELECT COUNT(*)::int AS "count" FROM "User" u JOIN "College" c ON c."id" = u."collegeId" WHERE c."slug" = $1`,
+      [existing.slug],
+    );
+    const adminCount = adminCountResult.rows[0].count;
 
     expect(response.status).toBe(409);
     expect((await response.json()).field).toBe("slug");
@@ -88,7 +105,8 @@ describe("college registration route with PostgreSQL", () => {
     const attemptedSlug = `new-college-${runId}`;
     registeredSlugs.push(attemptedSlug);
     const response = await submit(registration({ slug: attemptedSlug, adminEmail: existing.adminEmail }));
-    const college = await prisma.college.findUnique({ where: { slug: attemptedSlug } });
+    const collegeResult = await query(`SELECT "id" FROM "College" WHERE "slug" = $1`, [attemptedSlug]);
+    const college = collegeResult.rows[0] ?? null;
 
     expect(response.status).toBe(409);
     expect((await response.json()).field).toBe("adminEmail");
