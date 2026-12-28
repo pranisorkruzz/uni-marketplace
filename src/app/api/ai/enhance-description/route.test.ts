@@ -6,7 +6,8 @@ vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof s
 vi.mock("@/lib/cloudflare-ai", () => ({ enhanceListingDescription: async (_title: string, _category: string, draft: string) => `Clear version: ${draft}` }));
 
 import { POST } from "./route";
-import { prisma } from "@/lib/prisma";
+import { closeDb } from "@/lib/db";
+import { createCollege, createUser, deleteByIds } from "@/test/fixtures";
 
 const runId = randomUUID().slice(0, 8);
 let collegeId: string;
@@ -16,16 +17,16 @@ const invoke = (body: unknown) => POST(new Request("http://localhost/api/ai/enha
 describe("AI description enhancement route with PostgreSQL", () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
-    const college = await prisma.college.create({ data: { name: `AI ${runId}`, slug: `ai-${runId}`, city: "Kathmandu", status: "ACTIVE" } });
+    const college = await createCollege({ name: `AI ${runId}`, slug: `ai-${runId}`, city: "Kathmandu" });
     collegeId = college.id;
-    const member = await prisma.user.create({ data: { name: "Test Member", email: `ai-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId } });
+    const member = await createUser({ name: "Test Member", email: `ai-${runId}@example.edu.np`, role: "MEMBER", collegeId });
     memberId = member.id;
   });
   beforeEach(() => { sessionState.current = { user: { id: memberId, role: "MEMBER", collegeId } }; });
   afterAll(async () => {
-    await prisma.user.deleteMany({ where: { id: memberId } });
-    await prisma.college.deleteMany({ where: { id: collegeId } });
-    await prisma.$disconnect();
+    await deleteByIds("User", [memberId]);
+    await deleteByIds("College", [collegeId]);
+    await closeDb();
   });
 
   it("enhances a draft and enforces five uses per member per day", async () => {

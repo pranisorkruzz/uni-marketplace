@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { requireActiveMember } from "@/lib/member-access";
 import { enhanceListingDescription } from "@/lib/cloudflare-ai";
-import { prisma } from "@/lib/prisma";
+import { decrementAiEnhanceUsage, getAiEnhanceUsage, reserveAiEnhanceUsage } from "@/lib/db/queries/ai-usage";
 
 export const POST = auth(async (request) => {
   const member = await requireActiveMember(
@@ -41,13 +41,8 @@ export const POST = auth(async (request) => {
       { status: 400 },
     );
 
-  const reservation = await prisma.$queryRaw<Array<{ count: number }>>`
-    INSERT INTO "AiEnhanceUsage" ("id", "userId", "usageDate", "count")
-    VALUES (${crypto.randomUUID()}, ${member.id}, CURRENT_DATE, 1)
-    ON CONFLICT ("userId", "usageDate") DO UPDATE SET "count" = "AiEnhanceUsage"."count" + 1
-    WHERE "AiEnhanceUsage"."count" < 5
-    RETURNING "count"`;
-  if (!reservation.length)
+  const reservation = await reserveAiEnhanceUsage(member.id);
+  if (!reservation)
     return Response.json(
       {
         error:
@@ -61,19 +56,7 @@ export const POST = auth(async (request) => {
     body.description.trim(),
   );
   if (!improved) {
-    await prisma.aiEnhanceUsage
-      .update({
-        where: {
-          userId_usageDate: {
-            userId: member.id,
-            usageDate: new Date(
-              `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
-            ),
-          },
-        },
-        data: { count: { decrement: 1 } },
-      })
-      .catch(() => undefined);
+    await decrementAiEnhanceUsage(member.id).catch(() => undefined);
     return Response.json(
       {
         error:
@@ -82,19 +65,9 @@ export const POST = auth(async (request) => {
       { status: 503 },
     );
   }
-  const row = await prisma.aiEnhanceUsage.findUnique({
-    where: {
-      userId_usageDate: {
-        userId: member.id,
-        usageDate: new Date(
-          `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
-        ),
-      },
-    },
-    select: { count: true },
-  });
+  const count = await getAiEnhanceUsage(member.id);
   return Response.json({
     description: improved,
-    remainingToday: Math.max(0, 5 - (row?.count ?? 0)),
+    remainingToday: Math.max(0, 5 - (count ?? 0)),
   });
 });

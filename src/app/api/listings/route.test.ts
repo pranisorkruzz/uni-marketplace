@@ -8,8 +8,10 @@ vi.mock("@/lib/cloudflare-ai", () => ({ createListingEmbedding: async () => aiSt
 
 import { GET as browse } from "./route";
 import { GET as detail } from "./[id]/route";
-import { prisma } from "@/lib/prisma";
+import { closeDb, query } from "@/lib/db";
+import { newId } from "@/lib/db/id";
 import { saveListingEmbedding } from "@/lib/listing-embeddings";
+import { createCategory, createCollege, createListing as insertListing, createUser, deleteByIds } from "@/test/fixtures";
 
 const runId = randomUUID().slice(0, 8);
 let collegeA: { id: string };
@@ -32,7 +34,7 @@ async function createListing(input: {
   condition?: "NEW" | "LIKE_NEW" | "GOOD" | "FAIR";
   status?: "PENDING" | "AVAILABLE";
 }) {
-  const listing = await prisma.listing.create({ data: {
+  const listing = await insertListing({
     collegeId: input.collegeId,
     sellerId: input.sellerId,
     categoryId: input.categoryId,
@@ -43,7 +45,7 @@ async function createListing(input: {
     status: input.status ?? "AVAILABLE",
     photos: ["/images/bodo-language-textbooks.jpg"],
     meetupSpot: "Library entrance",
-  } });
+  });
   listingIds.push(listing.id);
   return listing;
 }
@@ -52,28 +54,28 @@ describe("Member listing APIs with PostgreSQL", () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
     for (const [slug, name] of [[`a-${runId}`, "North College"], [`b-${runId}`, "South College"]] as const) {
-      const college = await prisma.college.create({ data: { name, slug, city: "Kathmandu", status: "ACTIVE" } });
+      const college = await createCollege({ name, slug, city: "Kathmandu" });
       collegeIds.push(college.id);
       if (slug.startsWith("a-")) collegeA = college; else collegeB = college;
     }
-    memberA = await prisma.user.create({ data: { name: "Asha Seller", email: `seller-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id, departmentBatch: "Computing / 2026" } });
-    const memberB = await prisma.user.create({ data: { name: "Bikash Seller", email: `seller-b-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeB.id } });
-    bookCategory = await prisma.category.create({ data: { name: `Books ${runId}`, slug: `books-${runId}`, collegeId: collegeA.id } });
-    const electronics = await prisma.category.create({ data: { name: `Electronics ${runId}`, slug: `electronics-${runId}`, collegeId: collegeA.id } });
+    memberA = await createUser({ name: "Asha Seller", email: `seller-${runId}@example.edu.np`, role: "MEMBER", collegeId: collegeA.id, departmentBatch: "Computing / 2026" });
+    const memberB = await createUser({ name: "Bikash Seller", email: `seller-b-${runId}@example.edu.np`, role: "MEMBER", collegeId: collegeB.id });
+    bookCategory = await createCategory({ name: `Books ${runId}`, slug: `books-${runId}`, collegeId: collegeA.id });
+    const electronics = await createCategory({ name: `Electronics ${runId}`, slug: `electronics-${runId}`, collegeId: collegeA.id });
     matchingListing = await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: bookCategory.id, title: `Physics textbook ${runId}`, price: 1200 });
     await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: electronics.id, title: `Physics calculator ${runId}`, price: 900 });
     await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: bookCategory.id, title: `Physics reference ${runId}`, price: 2500 });
     await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: bookCategory.id, title: `Pending physics book ${runId}`, price: 1000, status: "PENDING" });
-    foreignListing = await createListing({ collegeId: collegeB.id, sellerId: memberB.id, categoryId: (await prisma.category.create({ data: { name: `Books B ${runId}`, slug: `books-b-${runId}`, collegeId: collegeB.id } })).id, title: `Physics textbook foreign ${runId}`, price: 1000 });
+    foreignListing = await createListing({ collegeId: collegeB.id, sellerId: memberB.id, categoryId: (await createCategory({ name: `Books B ${runId}`, slug: `books-b-${runId}`, collegeId: collegeB.id })).id, title: `Physics textbook foreign ${runId}`, price: 1000 });
   });
 
   beforeEach(() => { sessionState.current = { user: { id: memberA.id, role: "MEMBER", collegeId: collegeA.id } }; aiState.embedding = null; });
   afterAll(async () => {
-    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
-    await prisma.user.deleteMany({ where: { collegeId: { in: collegeIds } } });
-    await prisma.category.deleteMany({ where: { collegeId: { in: collegeIds } } });
-    await prisma.college.deleteMany({ where: { id: { in: collegeIds } } });
-    await prisma.$disconnect();
+    await deleteByIds("Listing", listingIds);
+    await query(`DELETE FROM "User" WHERE "collegeId" = ANY($1::text[])`, [collegeIds]);
+    await query(`DELETE FROM "Category" WHERE "collegeId" = ANY($1::text[])`, [collegeIds]);
+    await deleteByIds("College", collegeIds);
+    await closeDb();
   });
 
   it("requires an approved Member session", async () => {
@@ -87,15 +89,15 @@ describe("Member listing APIs with PostgreSQL", () => {
   });
 
   it("shows college Categories in filters only after an Available Listing is approved", async () => {
-    const pendingOnly = await prisma.category.create({ data: { name: `Pending ${runId}`, slug: `pending-${runId}`, collegeId: collegeA.id } });
-    const rejectedOnly = await prisma.category.create({ data: { name: `Rejected ${runId}`, slug: `rejected-${runId}`, collegeId: collegeA.id } });
-    const approvedLater = await prisma.category.create({ data: { name: `Approved ${runId}`, slug: `approved-${runId}`, collegeId: collegeA.id } });
+    const pendingOnly = await createCategory({ name: `Pending ${runId}`, slug: `pending-${runId}`, collegeId: collegeA.id });
+    const rejectedOnly = await createCategory({ name: `Rejected ${runId}`, slug: `rejected-${runId}`, collegeId: collegeA.id });
+    const approvedLater = await createCategory({ name: `Approved ${runId}`, slug: `approved-${runId}`, collegeId: collegeA.id });
     await createListing({ collegeId: collegeA.id, sellerId: memberA.id, categoryId: pendingOnly.id, title: `Pending category listing ${runId}`, price: 100, status: "PENDING" });
-    const rejected = await prisma.listing.create({ data: {
+    const rejected = await insertListing({
       collegeId: collegeA.id, sellerId: memberA.id, categoryId: rejectedOnly.id,
       title: `Rejected category listing ${runId}`, description: "Rejected test Listing", price: 100,
       condition: "GOOD", status: "REJECTED", photos: [],
-    } });
+    });
     listingIds.push(rejected.id);
 
     const beforeApproval = await (await getBrowse(new Request("http://localhost/api/listings"))).json();
@@ -147,9 +149,9 @@ describe("Member listing APIs with PostgreSQL", () => {
   });
 
   it("marks Listings saved only for the Member who saved them", async () => {
-    const otherViewer = await prisma.user.create({ data: { name: "Other Viewer", email: `viewer-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: collegeA.id } });
+    const otherViewer = await createUser({ name: "Other Viewer", email: `viewer-${runId}@example.edu.np`, role: "MEMBER", collegeId: collegeA.id });
     try {
-      await prisma.savedListing.create({ data: { memberId: memberA.id, listingId: matchingListing.id } });
+      await query(`INSERT INTO "SavedListing" ("id", "memberId", "listingId") VALUES ($1, $2, $3)`, [newId(), memberA.id, matchingListing.id]);
       const browsePayload = await (await getBrowse(new Request("http://localhost/api/listings"))).json();
       expect(browsePayload.listings.find((item: { id: string }) => item.id === matchingListing.id)?.isSaved).toBe(true);
       const detailPayload = await (await getDetail(new Request(`http://localhost/api/listings/${matchingListing.id}`), matchingListing.id)).json();
@@ -161,8 +163,8 @@ describe("Member listing APIs with PostgreSQL", () => {
       const otherDetailPayload = await (await getDetail(new Request(`http://localhost/api/listings/${matchingListing.id}`), matchingListing.id)).json();
       expect(otherDetailPayload.listing.isSaved).toBe(false);
     } finally {
-      await prisma.savedListing.deleteMany({ where: { memberId: memberA.id, listingId: matchingListing.id } });
-      await prisma.user.delete({ where: { id: otherViewer.id } });
+      await query(`DELETE FROM "SavedListing" WHERE "memberId" = $1 AND "listingId" = $2`, [memberA.id, matchingListing.id]);
+      await deleteByIds("User", [otherViewer.id]);
     }
   });
 
@@ -178,7 +180,7 @@ describe("Member listing APIs with PostgreSQL", () => {
       expect(payload.listings.map((item: { id: string }) => item.id)).toContain(matchingListing.id);
       expect(payload.listings.map((item: { id: string }) => item.id)).not.toContain(foreignListing.id);
     } finally {
-      await prisma.$executeRaw`UPDATE "Listing" SET "embedding" = NULL WHERE "id" = ${matchingListing.id}`;
+      await query(`UPDATE "Listing" SET "embedding" = NULL WHERE "id" = $1`, [matchingListing.id]);
     }
   });
 });

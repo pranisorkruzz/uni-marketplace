@@ -8,8 +8,9 @@ import { GET as getMyListings, POST as createListing } from "./route";
 import { GET as adminQueue, PATCH as reviewListing } from "@/app/api/college-admin/listings/route";
 import { PATCH as updateListing } from "@/app/api/listings/[id]/route";
 import { GET as browse } from "@/app/api/listings/route";
-import { prisma } from "@/lib/prisma";
+import { closeDb, query } from "@/lib/db";
 import { removeListingPhotos } from "@/lib/listing-upload";
+import { createCategory, createCollege, createListing as insertListing, createUser, deleteByIds } from "@/test/fixtures";
 import { GET as getUploadedImage } from "@/app/api/uploads/[id]/route";
 
 const callHandler = (handler: unknown, request: Request) => Reflect.apply(handler as (...args: unknown[]) => unknown, undefined, [request]) as Promise<Response>;
@@ -37,26 +38,24 @@ function listingForm(categoryChoice = "existing") {
 describe("listing submission, moderation, and Member lifecycle", () => {
   beforeAll(async () => {
     if (!process.env.DATABASE_URL?.includes("campus_marketplace_test")) throw new Error("Tests require DATABASE_URL to point to campus_marketplace_test.");
-    college = await prisma.college.create({ data: { name: `Ticket Five ${runId}`, slug: `ticket-five-${runId}`, city: "Kathmandu", status: "ACTIVE" } });
-    otherCollege = await prisma.college.create({ data: { name: `Other College ${runId}`, slug: `other-college-${runId}`, city: "Pokhara", status: "ACTIVE" } });
-    member = await prisma.user.create({ data: { name: "Listing Member", email: `member-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: college.id } });
-    admin = await prisma.user.create({ data: { name: "Listing Admin", email: `admin-${runId}@example.edu.np`, passwordHash: "unused", role: "COLLEGE_ADMIN", status: "ACTIVE", collegeId: college.id } });
-    otherMember = await prisma.user.create({ data: { name: "Other Member", email: `other-member-${runId}@example.edu.np`, passwordHash: "unused", role: "MEMBER", status: "ACTIVE", collegeId: otherCollege.id } });
-    category = await prisma.category.create({ data: { name: `Books ${runId}`, slug: `books-${runId}`, collegeId: college.id } });
-    otherCategory = await prisma.category.create({ data: { name: `Other Books ${runId}`, slug: `other-books-${runId}`, collegeId: otherCollege.id } });
-    otherCollegeListing = await prisma.listing.create({ data: { title: `Other Listing ${runId}`, description: "A listing in another College.", price: 50, condition: "GOOD", photos: [], status: "PENDING", collegeId: otherCollege.id, sellerId: otherMember.id, categoryId: otherCategory.id } });
+    college = await createCollege({ name: `Ticket Five ${runId}`, slug: `ticket-five-${runId}`, city: "Kathmandu" });
+    otherCollege = await createCollege({ name: `Other College ${runId}`, slug: `other-college-${runId}`, city: "Pokhara" });
+    member = await createUser({ name: "Listing Member", email: `member-${runId}@example.edu.np`, role: "MEMBER", collegeId: college.id });
+    admin = await createUser({ name: "Listing Admin", email: `admin-${runId}@example.edu.np`, role: "COLLEGE_ADMIN", collegeId: college.id });
+    otherMember = await createUser({ name: "Other Member", email: `other-member-${runId}@example.edu.np`, role: "MEMBER", collegeId: otherCollege.id });
+    category = await createCategory({ name: `Books ${runId}`, slug: `books-${runId}`, collegeId: college.id });
+    otherCategory = await createCategory({ name: `Other Books ${runId}`, slug: `other-books-${runId}`, collegeId: otherCollege.id });
+    otherCollegeListing = await insertListing({ title: `Other Listing ${runId}`, description: "A listing in another College.", price: 50, condition: "GOOD", photos: [], status: "PENDING", collegeId: otherCollege.id, sellerId: otherMember.id, categoryId: otherCategory.id });
   });
   beforeEach(() => { sessionState.current = { user: { id: member.id, role: "MEMBER", collegeId: college.id } }; });
   afterAll(async () => {
     await removeListingPhotos(uploadedPhotos);
-    await prisma.listing.deleteMany({ where: { id: { in: listingIds } } });
-    if (otherCollegeListing) await prisma.listing.delete({ where: { id: otherCollegeListing.id } });
-    await prisma.user.deleteMany({ where: { id: { in: [member.id, admin.id, otherMember.id] } } });
-    await prisma.category.deleteMany({ where: { collegeId: college.id } });
-    await prisma.category.deleteMany({ where: { collegeId: otherCollege.id } });
-    await prisma.college.delete({ where: { id: college.id } });
-    await prisma.college.delete({ where: { id: otherCollege.id } });
-    await prisma.$disconnect();
+    await deleteByIds("Listing", listingIds);
+    if (otherCollegeListing) await deleteByIds("Listing", [otherCollegeListing.id]);
+    await deleteByIds("User", [member.id, admin.id, otherMember.id]);
+    await query(`DELETE FROM "Category" WHERE "collegeId" = ANY($1::text[])`, [[college.id, otherCollege.id]]);
+    await deleteByIds("College", [college.id, otherCollege.id]);
+    await closeDb();
   });
 
   it("persists uploaded photos in PostgreSQL and keeps a new Category hidden until approval", async () => {
@@ -67,7 +66,7 @@ describe("listing submission, moderation, and Member lifecycle", () => {
     expect(listing.status).toBe("PENDING");
     expect(listing.photos).toHaveLength(1);
     expect(listing.photos[0]).toMatch(/^\/api\/uploads\/[a-z0-9]+$/);
-    expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ photos: listing.photos });
+    expect((await query(`SELECT "photos" FROM "Listing" WHERE "id" = $1`, [listing.id])).rows[0]).toMatchObject({ photos: listing.photos });
     const imageId = listing.photos[0].split("/").at(-1)!;
     const image = await getUploadedImage(new Request(`http://localhost${listing.photos[0]}`), { params: Promise.resolve({ id: imageId }) });
     expect(image.status).toBe(200);
@@ -85,10 +84,10 @@ describe("listing submission, moderation, and Member lifecycle", () => {
   });
 
   it("blocks a Member whose account or College is no longer active", async () => {
-    await prisma.user.update({ where: { id: member.id }, data: { status: "SUSPENDED" } });
+    await query(`UPDATE "User" SET "status" = 'SUSPENDED' WHERE "id" = $1`, [member.id]);
     const response = await callHandler(createListing, new Request("http://localhost/api/my-listings", { method: "POST", body: new FormData() }));
     expect(response.status).toBe(403);
-    await prisma.user.update({ where: { id: member.id }, data: { status: "ACTIVE" } });
+    await query(`UPDATE "User" SET "status" = 'ACTIVE' WHERE "id" = $1`, [member.id]);
   });
 
   it("keeps Listings and moderation queues isolated between Colleges", async () => {
@@ -119,28 +118,28 @@ describe("listing submission, moderation, and Member lifecycle", () => {
     expect((await callHandler(adminQueue, new Request("http://localhost/api/college-admin/listings"))).status).toBe(200);
     const rejected = await callHandler(reviewListing, new Request("http://localhost/api/college-admin/listings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ listingId: listing.id, action: "REJECT", reason: "Add a clearer description." }) }));
     expect(rejected.status).toBe(200);
-    expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ status: "REJECTED", reviewReason: "Add a clearer description." });
+    expect((await query(`SELECT "status", "reviewReason" FROM "Listing" WHERE "id" = $1`, [listing.id])).rows[0]).toMatchObject({ status: "REJECTED", reviewReason: "Add a clearer description." });
     sessionState.current = { user: { id: member.id, role: "MEMBER", collegeId: college.id } };
     const edit = listingForm(); edit.set("title", `Lamp updated ${runId}`);
     const resubmitted = await patchListing(new Request(`http://localhost/api/listings/${listing.id}`, { method: "PATCH", body: edit }), listing.id);
     expect(resubmitted.status).toBe(200);
-    expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ status: "PENDING", reviewReason: null, title: `Lamp updated ${runId}` });
+    expect((await query(`SELECT "status", "reviewReason", "title" FROM "Listing" WHERE "id" = $1`, [listing.id])).rows[0]).toMatchObject({ status: "PENDING", reviewReason: null, title: `Lamp updated ${runId}` });
   });
 
   it("allows a Member to move approved Listings through the sale statuses", async () => {
-    const listing = await prisma.listing.create({ data: { title: `Status ${runId}`, description: "Lifecycle test listing.", price: 50, condition: "GOOD", photos: [], status: "AVAILABLE", collegeId: college.id, sellerId: member.id, categoryId: category.id } });
+    const listing = await insertListing({ title: `Status ${runId}`, description: "Lifecycle test listing.", price: 50, condition: "GOOD", photos: [], status: "AVAILABLE", collegeId: college.id, sellerId: member.id, categoryId: category.id });
     listingIds.push(listing.id);
     const update = async (status: string) => {
       const request = new Request(`http://localhost/api/listings/${listing.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
       return patchListing(request, listing.id);
     };
     expect((await update("RESERVED")).status).toBe(200);
-    expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ status: "RESERVED" });
+    expect((await query(`SELECT "status" FROM "Listing" WHERE "id" = $1`, [listing.id])).rows[0]).toMatchObject({ status: "RESERVED" });
     expect((await update("SOLD")).status).toBe(200);
-    expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ status: "SOLD" });
+    expect((await query(`SELECT "status" FROM "Listing" WHERE "id" = $1`, [listing.id])).rows[0]).toMatchObject({ status: "SOLD" });
     expect((await update("AVAILABLE")).status).toBe(200);
     expect((await update("REMOVED")).status).toBe(200);
-    expect(await prisma.listing.findUnique({ where: { id: listing.id } })).toMatchObject({ status: "REMOVED" });
+    expect((await query(`SELECT "status" FROM "Listing" WHERE "id" = $1`, [listing.id])).rows[0]).toMatchObject({ status: "REMOVED" });
     expect((await update("AVAILABLE")).status).toBe(400);
   });
 });

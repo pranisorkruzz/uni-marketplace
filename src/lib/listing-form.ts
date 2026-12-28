@@ -1,13 +1,13 @@
-import { ListingCondition } from "@/generated/prisma/client";
 import { categorySlug } from "@/lib/category-admin";
-import { prisma } from "@/lib/prisma";
+import { createCategoryRecord, findCategoryByNameInScope, findCategoryBySlug, findCategoryForResolver } from "@/lib/db/queries/categories";
+import { LISTING_CONDITIONS } from "@/types/db";
 import { z } from "zod";
 
 const listingSchema = z.object({
   title: z.string().trim().min(3).max(120),
   description: z.string().trim().min(10).max(5000),
   price: z.coerce.number().int().min(0).max(100000000),
-  condition: z.enum(ListingCondition),
+  condition: z.enum(LISTING_CONDITIONS),
   categoryId: z.string().optional(),
   categoryName: z.string().trim().max(60).optional(),
   meetupSpot: z.string().trim().max(200).optional(),
@@ -33,25 +33,16 @@ export async function parseListingFormData(request: Request) {
 
 export async function resolveCategory(collegeId: string, categoryId?: string, categoryName?: string) {
   if (categoryId) {
-    const category = await prisma.category.findFirst({
-      where: { id: categoryId, OR: [{ collegeId: null }, { collegeId }] },
-      select: { id: true },
-    });
+    const category = await findCategoryForResolver(categoryId, collegeId);
     return category ?? Response.json({ error: "Choose a Category from your College." }, { status: 400 });
   }
   const name = categoryName?.trim();
   if (!name) return Response.json({ error: "Choose a Category or enter a new one." }, { status: 400 });
-  const existingByName = await prisma.category.findFirst({
-    where: { OR: [{ collegeId: null }, { collegeId }], name: { equals: name, mode: "insensitive" } },
-    select: { id: true },
-  });
+  const existingByName = await findCategoryByNameInScope(name, collegeId);
   if (existingByName) return { id: existingByName.id };
 
   const slugBase = categorySlug(name);
-  const existingSlug = await prisma.category.findFirst({
-    where: { collegeId, slug: slugBase },
-    select: { id: true },
-  });
+  const existingSlug = await findCategoryBySlug(collegeId, slugBase);
   const suffix = existingSlug ? `-${Date.now().toString(36)}` : "";
-  return prisma.category.create({ data: { name, slug: `${slugBase}${suffix}`, collegeId }, select: { id: true } });
+  return createCategoryRecord({ name, slug: `${slugBase}${suffix}`, collegeId });
 }
