@@ -416,7 +416,7 @@ export async function updateListingForAdmin(input: {
   return result.rowCount ?? 0;
 }
 
-export async function listCollegeAdminListings(collegeId: string, statuses: ListingStatus[]) {
+export async function listCollegeAdminListings(collegeId: string, statuses: ListingStatus[], order: "asc" | "desc" = "desc") {
   const result = await query<{
     id: string;
     title: string;
@@ -440,7 +440,7 @@ export async function listCollegeAdminListings(collegeId: string, statuses: List
      JOIN "Category" c ON c."id" = l."categoryId"
      JOIN "User" u ON u."id" = l."sellerId"
      WHERE l."collegeId" = $1 AND l."status" = ANY($2::"ListingStatus"[])
-     ORDER BY l."createdAt" DESC`,
+     ORDER BY l."createdAt" ${order === "asc" ? "ASC" : "DESC"}`,
     [collegeId, statuses],
   );
   return result.rows.map((row) => ({
