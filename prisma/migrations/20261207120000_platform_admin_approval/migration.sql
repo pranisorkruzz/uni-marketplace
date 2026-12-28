@@ -1,3 +1,0 @@
-ALTER TABLE "College" ADD COLUMN "statusReason" TEXT;
-
-ALTER TABLE "User" ALTER COLUMN "collegeId" DROP NOT NULL;
