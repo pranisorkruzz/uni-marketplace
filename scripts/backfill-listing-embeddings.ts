@@ -1,20 +1,28 @@
 import "dotenv/config";
-import { ListingStatus } from "../src/generated/prisma/client";
-import { Prisma } from "../src/generated/prisma/client";
 import { createListingEmbedding } from "../src/lib/cloudflare-ai";
+import { closeDb, query } from "../src/lib/db";
 import { saveListingEmbedding } from "../src/lib/listing-embeddings";
-import { prisma } from "../src/lib/prisma";
 
 async function main() {
   if (!process.env.CLOUDFLARE_ACCOUNT_ID || !process.env.CLOUDFLARE_API_TOKEN) throw new Error("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN before backfilling.");
   let embedded = 0;
   while (true) {
-    const pending = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "Listing" WHERE "status" = ${ListingStatus.AVAILABLE} AND "embedding" IS NULL ORDER BY "createdAt" ASC LIMIT 20`);
-    if (!pending.length) break;
-    const listings = await prisma.listing.findMany({ where: { id: { in: pending.map(({ id }) => id) } }, select: { id: true, title: true, description: true, category: { select: { name: true } } } });
-    if (!listings.length) break;
-    for (const listing of listings) {
-      const vector = await createListingEmbedding(`${listing.title}\n${listing.category.name}\n${listing.description}`);
+    const pending = await query<{ id: string }>(
+      `SELECT "id" FROM "Listing" WHERE "status" = 'AVAILABLE' AND "embedding" IS NULL ORDER BY "createdAt" ASC LIMIT 20`,
+    );
+    if (!pending.rows.length) break;
+    const ids = pending.rows.map(({ id }) => id);
+    const listings = await query<{ id: string; title: string; description: string; categoryName: string }>(
+      `SELECT l."id", l."title", l."description", c."name" AS "categoryName"
+       FROM "Listing" l
+       JOIN "Category" c ON c."id" = l."categoryId"
+       WHERE l."id" = ANY($1::text[])
+       ORDER BY array_position($1::text[], l."id")`,
+      [ids],
+    );
+    if (!listings.rows.length) break;
+    for (const listing of listings.rows) {
+      const vector = await createListingEmbedding(`${listing.title}\n${listing.categoryName}\n${listing.description}`);
       if (!vector) throw new Error(`Cloudflare AI did not return an embedding for Listing ${listing.id}; stopping the backfill.`);
       await saveListingEmbedding(listing.id, vector);
       embedded++;
@@ -24,4 +32,4 @@ async function main() {
   console.log(`Backfill complete. Created ${embedded} Listing embeddings.`);
 }
 
-main().catch((error: unknown) => { console.error(error); process.exitCode = 1; }).finally(() => prisma.$disconnect());
+main().catch((error: unknown) => { console.error(error); process.exitCode = 1; }).finally(() => closeDb());
