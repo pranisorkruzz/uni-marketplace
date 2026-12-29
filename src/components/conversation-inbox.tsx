@@ -13,13 +13,23 @@ type Conversation = {
   latestMessage: { body: string; createdAt: string } | null;
 };
 
-export function ConversationInbox({ activeConversationId, children }: { activeConversationId?: string; children?: ReactNode }) {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+export function ConversationInbox({
+  activeConversationId,
+  children,
+  initialConversations,
+}: {
+  activeConversationId?: string;
+  children?: ReactNode;
+  initialConversations?: Conversation[];
+}) {
+  const hasInitial = initialConversations !== undefined;
+  const [conversations, setConversations] = useState<Conversation[]>(initialConversations ?? []);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasInitial);
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState("recent");
   useEffect(() => {
+    if (hasInitial) return;
     const controller = new AbortController();
     void fetch("/api/conversations", { signal: controller.signal }).then(async (response) => {
       const payload = await readJson<{ error?: string; conversations?: Conversation[] }>(response);
@@ -29,7 +39,7 @@ export function ConversationInbox({ activeConversationId, children }: { activeCo
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Conversations could not be loaded.");
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [hasInitial]);
   const visibleConversations = useMemo(() => conversations
     .filter((conversation) => `${conversation.listing.title} ${conversation.otherParticipant.name} ${conversation.latestMessage?.body ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => {

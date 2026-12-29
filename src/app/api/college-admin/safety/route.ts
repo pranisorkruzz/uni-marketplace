@@ -31,7 +31,7 @@ export const GET = auth(async (request) => {
 
 export const PATCH = auth(async (request) => {
   const session = request.auth;
-  if (!await isActiveCollegeAdmin(session)) return Response.json({ error: "Forbidden." }, { status: 403 });
+  if (!await isActiveCollegeAdmin(session, { force: true })) return Response.json({ error: "Forbidden." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Send a valid review action." }, { status: 400 }); }
   if (!body || typeof body !== "object" || !("conversationId" in body) || typeof body.conversationId !== "string" || !("action" in body) || (body.action !== "DISMISS" && body.action !== "SUSPEND")) return Response.json({ error: "Choose dismiss or suspend." }, { status: 400 });

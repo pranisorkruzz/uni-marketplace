@@ -6,7 +6,7 @@ const MAX_EMBEDDING_CHARS = 1800;
 
 type CloudflareResponse<T> = { success?: boolean; result?: T; errors?: Array<{ message?: string }> };
 
-async function runModel<T>(model: string, input: unknown): Promise<T | null> {
+async function runModel<T>(model: string, input: unknown, timeoutMs = 12_000): Promise<T | null> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
   if (!accountId || !apiToken) return null;
@@ -15,7 +15,7 @@ async function runModel<T>(model: string, input: unknown): Promise<T | null> {
       method: "POST",
       headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
       body: JSON.stringify(input),
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return null;
     const payload = await response.json() as CloudflareResponse<T>;
@@ -25,10 +25,39 @@ async function runModel<T>(model: string, input: unknown): Promise<T | null> {
   }
 }
 
+const EMBEDDING_CACHE_TTL_MS = 5 * 60_000;
+const EMBEDDING_CACHE_LIMIT = 200;
+const embeddingCache = new Map<string, { expiresAt: number; vector: number[] }>();
+
+function readCachedEmbedding(key: string) {
+  const entry = embeddingCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    embeddingCache.delete(key);
+    return null;
+  }
+  embeddingCache.delete(key);
+  embeddingCache.set(key, entry);
+  return entry.vector;
+}
+
+function writeCachedEmbedding(key: string, vector: number[]) {
+  if (embeddingCache.size >= EMBEDDING_CACHE_LIMIT) {
+    const oldest = embeddingCache.keys().next().value;
+    if (oldest) embeddingCache.delete(oldest);
+  }
+  embeddingCache.set(key, { expiresAt: Date.now() + EMBEDDING_CACHE_TTL_MS, vector });
+}
+
 export async function createListingEmbedding(text: string): Promise<number[] | null> {
-  const result = await runModel<{ data?: number[][] }>(EMBEDDING_MODEL, { text: [text.slice(0, MAX_EMBEDDING_CHARS)] });
+  const cacheKey = text.trim().toLowerCase().slice(0, MAX_EMBEDDING_CHARS);
+  const cached = readCachedEmbedding(cacheKey);
+  if (cached) return cached;
+  const result = await runModel<{ data?: number[][] }>(EMBEDDING_MODEL, { text: [text.slice(0, MAX_EMBEDDING_CHARS)] }, 2_500);
   const vector = result?.data?.[0];
-  return vector?.length === 1024 && vector.every(Number.isFinite) ? vector : null;
+  if (!vector || vector.length !== 1024 || !vector.every(Number.isFinite)) return null;
+  writeCachedEmbedding(cacheKey, vector);
+  return vector;
 }
 
 export async function enhanceListingDescription(title: string, category: string, description: string): Promise<string | null> {

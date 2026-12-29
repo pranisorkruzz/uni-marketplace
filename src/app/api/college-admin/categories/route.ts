@@ -16,7 +16,7 @@ export const GET = auth(async (request) => {
 
 export const PATCH = auth(async (request) => {
   const session = request.auth;
-  if (!await isActiveCollegeAdmin(session)) return Response.json({ error: "Forbidden." }, { status: 403 });
+  if (!await isActiveCollegeAdmin(session, { force: true })) return Response.json({ error: "Forbidden." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Enter a Category name." }, { status: 400 }); }
   const parsed = renameSchema.safeParse(body);
@@ -33,7 +33,7 @@ export const PATCH = auth(async (request) => {
 
 export const DELETE = auth(async (request) => {
   const session = request.auth;
-  if (!await isActiveCollegeAdmin(session)) return Response.json({ error: "Forbidden." }, { status: 403 });
+  if (!await isActiveCollegeAdmin(session, { force: true })) return Response.json({ error: "Forbidden." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Choose a Category to delete." }, { status: 400 }); }
   const parsed = deleteSchema.safeParse(body);

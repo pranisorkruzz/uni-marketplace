@@ -18,13 +18,13 @@ The Platform Admin dashboard also shows live counts of Colleges, Members, and Li
 
 The seed creates the Platform Admin account, default global Categories, and Hetauda City College with its custom Categories. It does not seed demo Colleges, demo Members, or sample Listings; the homepage Campus Board displays real Available Listings from Hetauda City College.
 
-## Free deployment (Vercel + Neon)
+## Free deployment (Netlify + Neon)
 
-This app needs a hosted PostgreSQL database at runtime. Vercel does not connect to your laptop's local PostgreSQL. Neon supplies the hosted database; Vercel hosts the Next.js app. The committed files in `public/uploads` remain available as static assets, and new listing photos are stored in PostgreSQL.
+This app needs a hosted PostgreSQL database at runtime. Netlify does not connect to your laptop's local PostgreSQL. Neon supplies the hosted database; Netlify hosts the Next.js app. The committed files in `public/uploads` remain available as static assets, and new listing photos are stored in PostgreSQL.
 
-1. Create a free Neon PostgreSQL project and copy its pooled connection string. Keep the `sslmode=require` part and set it as `DATABASE_URL` in Vercel.
-2. Import this GitHub repository into Vercel. Set `AUTH_SECRET` to a long random secret, plus `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD` (at least 12 characters), and `PLATFORM_ADMIN_NAME` in the Vercel project environment variables.
-3. Deploy. The build command runs `next build`.
+1. Create a free Neon PostgreSQL project and copy its pooled connection string. Keep the `sslmode=require` part and set it as `DATABASE_URL` in Netlify.
+2. Import this GitHub repository into Netlify. Set `AUTH_SECRET` to a long random secret, plus `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD` (at least 12 characters), and `PLATFORM_ADMIN_NAME` in the Netlify project environment variables.
+3. Optionally set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to enable Workers AI features, and `PG_POOL_MAX` to adjust the PostgreSQL pool size (defaults to 5). Deploy; the build command runs `next build`.
 4. From a trusted local terminal with the same Neon URL and seed environment variables, run `npm run db:migrate`, then `npm run db:seed`. This creates the tables, Platform Admin, default Categories, and Hetauda City College. The seed is safe to rerun.
 
 Use a separate local `DATABASE_URL` for development. Do not commit `.env` or real account data. If your database host applies connection limits, use Neon's pooled URL for the app and its direct URL for migrations if needed.

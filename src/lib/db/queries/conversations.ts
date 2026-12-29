@@ -27,9 +27,15 @@ export async function findMemberConversation(id: string, memberId: string, colle
     listingId: string;
     listingTitle: string;
     listingStatus: ListingStatus;
+    isBlocked: boolean;
   }>(
     `SELECT c."id", c."buyerId", b."name" AS "buyerName", c."sellerId", s."name" AS "sellerName",
-            l."id" AS "listingId", l."title" AS "listingTitle", l."status" AS "listingStatus"
+            l."id" AS "listingId", l."title" AS "listingTitle", l."status" AS "listingStatus",
+            EXISTS (
+              SELECT 1 FROM "UserBlock" ub
+              WHERE (ub."blockerId" = c."buyerId" AND ub."blockedId" = c."sellerId")
+                 OR (ub."blockerId" = c."sellerId" AND ub."blockedId" = c."buyerId")
+            ) AS "isBlocked"
      FROM "Conversation" c
      JOIN "Listing" l ON l."id" = c."listingId"
      JOIN "User" b ON b."id" = c."buyerId"
@@ -51,7 +57,73 @@ export async function findMemberConversation(id: string, memberId: string, colle
     buyer: { id: row.buyerId, name: row.buyerName },
     seller: { id: row.sellerId, name: row.sellerName },
     listing: { id: row.listingId, title: row.listingTitle, status: row.listingStatus },
-  } satisfies MemberConversation;
+    isBlocked: row.isBlocked,
+  } satisfies MemberConversation & { isBlocked: boolean };
+}
+
+export async function findMemberConversationWithMessages(
+  id: string,
+  memberId: string,
+  collegeId: string,
+  afterId?: string,
+) {
+  const result = await query<{
+    id: string;
+    buyerId: string;
+    buyerName: string;
+    sellerId: string;
+    sellerName: string;
+    listingId: string;
+    listingTitle: string;
+    listingStatus: ListingStatus;
+    isBlocked: boolean;
+    messages: ConversationMessageRow[];
+  }>(
+    `SELECT c."id", c."buyerId", b."name" AS "buyerName", c."sellerId", s."name" AS "sellerName",
+            l."id" AS "listingId", l."title" AS "listingTitle", l."status" AS "listingStatus",
+            EXISTS (
+              SELECT 1 FROM "UserBlock" ub
+              WHERE (ub."blockerId" = c."buyerId" AND ub."blockedId" = c."sellerId")
+                 OR (ub."blockerId" = c."sellerId" AND ub."blockedId" = c."buyerId")
+            ) AS "isBlocked",
+            COALESCE((
+              SELECT json_agg(json_build_object(
+                'id', m."id", 'body', m."body", 'senderId', m."senderId", 'createdAt', m."createdAt"
+              ) ORDER BY m."createdAt" ASC, m."id" ASC)
+              FROM "Message" m
+              WHERE m."conversationId" = c."id"
+                AND ($4::text IS NULL OR EXISTS (
+                  SELECT 1 FROM "Message" cur
+                  WHERE cur."id" = $4 AND cur."conversationId" = c."id"
+                    AND (m."createdAt", m."id") > (cur."createdAt", cur."id")
+                ))
+            ), '[]'::json) AS "messages"
+     FROM "Conversation" c
+     JOIN "Listing" l ON l."id" = c."listingId"
+     JOIN "User" b ON b."id" = c."buyerId"
+     JOIN "User" s ON s."id" = c."sellerId"
+     JOIN "College" bc ON bc."id" = b."collegeId"
+     JOIN "College" sc ON sc."id" = s."collegeId"
+     WHERE c."id" = $1
+       AND (c."buyerId" = $2 OR c."sellerId" = $2)
+       AND b."status" = 'ACTIVE' AND b."role" = 'MEMBER' AND b."collegeId" = $3 AND bc."status" = 'ACTIVE'
+       AND s."status" = 'ACTIVE' AND s."role" = 'MEMBER' AND s."collegeId" = $3 AND sc."status" = 'ACTIVE'
+       AND l."collegeId" = $3 AND l."status" <> 'REMOVED'`,
+    [id, memberId, collegeId, afterId ?? null],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    conversation: {
+      id: row.id,
+      buyerId: row.buyerId,
+      buyer: { id: row.buyerId, name: row.buyerName },
+      seller: { id: row.sellerId, name: row.sellerName },
+      listing: { id: row.listingId, title: row.listingTitle, status: row.listingStatus },
+      isBlocked: row.isBlocked,
+    },
+    messages: row.messages,
+  };
 }
 
 export async function listMemberConversations(memberId: string, collegeId: string) {
@@ -131,6 +203,46 @@ export async function findListingForConversationStart(listingId: string, college
   return result.rows[0] ?? null;
 }
 
+export async function findConversationStartForBuyer(listingId: string, collegeId: string, buyerId: string) {
+  const result = await query<{ id: string; sellerId: string; isBlocked: boolean }>(
+    `SELECT l."id", l."sellerId",
+            EXISTS (
+              SELECT 1 FROM "UserBlock" ub
+              WHERE (ub."blockerId" = $3 AND ub."blockedId" = l."sellerId")
+                 OR (ub."blockerId" = l."sellerId" AND ub."blockedId" = $3)
+            ) AS "isBlocked"
+     FROM "Listing" l
+     JOIN "User" u ON u."id" = l."sellerId"
+     WHERE l."id" = $1 AND l."collegeId" = $2 AND l."status" IN ('AVAILABLE', 'RESERVED')
+       AND u."role" = 'MEMBER' AND u."status" = 'ACTIVE' AND u."collegeId" = $2`,
+    [listingId, collegeId, buyerId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function createConversationWithMessage(listingId: string, buyerId: string, sellerId: string, body: string) {
+  const result = await query<ConversationMessageRow & { conversationId: string }>(
+    `WITH conversation AS (
+       INSERT INTO "Conversation" ("id", "listingId", "buyerId", "sellerId", "updatedAt")
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT ("listingId", "buyerId") DO UPDATE SET "listingId" = EXCLUDED."listingId"
+       RETURNING "id"
+     ), inserted AS (
+       INSERT INTO "Message" ("id", "conversationId", "senderId", "body")
+       SELECT $5, "id", $3, $6 FROM conversation
+       RETURNING "id", "conversationId", "senderId", "body", "createdAt"
+     ), updated AS (
+       UPDATE "Conversation"
+       SET "updatedAt" = (SELECT "createdAt" FROM inserted)
+       WHERE "id" = (SELECT "id" FROM conversation)
+     )
+     SELECT "id", "conversationId", "senderId", "body", "createdAt" FROM inserted`,
+    [newId(), listingId, buyerId, sellerId, newId(), body],
+  );
+  const message = result.rows[0];
+  return { conversationId: message.conversationId, message };
+}
+
 export async function findOrCreateConversation(listingId: string, buyerId: string, sellerId: string) {
   const result = await query<{ id: string }>(
     `INSERT INTO "Conversation" ("id", "listingId", "buyerId", "sellerId", "updatedAt")
@@ -143,42 +255,34 @@ export async function findOrCreateConversation(listingId: string, buyerId: strin
 }
 
 export async function createConversationMessage(conversationId: string, senderId: string, body: string) {
-  return withTransaction(async (client) => {
-    const result = await client.query<ConversationMessageRow & { conversationId: string }>(
-      `INSERT INTO "Message" ("id", "conversationId", "senderId", "body")
+  const result = await query<ConversationMessageRow & { conversationId: string }>(
+    `WITH inserted AS (
+       INSERT INTO "Message" ("id", "conversationId", "senderId", "body")
        VALUES ($1, $2, $3, $4)
-       RETURNING "id", "conversationId", "senderId", "body", "createdAt"`,
-      [newId(), conversationId, senderId, body],
-    );
-    const message = result.rows[0];
-    await client.query(`UPDATE "Conversation" SET "updatedAt" = $2 WHERE "id" = $1`, [conversationId, message.createdAt]);
-    return message;
-  });
+       RETURNING "id", "conversationId", "senderId", "body", "createdAt"
+     ), updated AS (
+       UPDATE "Conversation"
+       SET "updatedAt" = (SELECT "createdAt" FROM inserted)
+       WHERE "id" = $2
+     )
+     SELECT "id", "conversationId", "senderId", "body", "createdAt" FROM inserted`,
+    [newId(), conversationId, senderId, body],
+  );
+  return result.rows[0];
 }
 
 export async function listConversationMessages(conversationId: string, afterId?: string) {
-  if (afterId) {
-    const cursor = await query<{ createdAt: Date }>(
-      `SELECT "createdAt" FROM "Message" WHERE "id" = $1 AND "conversationId" = $2`,
-      [afterId, conversationId],
-    );
-    const createdAt = cursor.rows[0]?.createdAt;
-    if (!createdAt) return [];
-    const result = await query<ConversationMessageRow>(
-      `SELECT "id", "body", "senderId", "createdAt"
-       FROM "Message"
-       WHERE "conversationId" = $1 AND ("createdAt", "id") > ($2, $3)
-       ORDER BY "createdAt" ASC, "id" ASC`,
-      [conversationId, createdAt, afterId],
-    );
-    return result.rows;
-  }
   const result = await query<ConversationMessageRow>(
-    `SELECT "id", "body", "senderId", "createdAt"
-     FROM "Message"
-     WHERE "conversationId" = $1
-     ORDER BY "createdAt" ASC, "id" ASC`,
-    [conversationId],
+    `SELECT m."id", m."body", m."senderId", m."createdAt"
+     FROM "Message" m
+     WHERE m."conversationId" = $1
+       AND ($2::text IS NULL OR EXISTS (
+         SELECT 1 FROM "Message" cur
+         WHERE cur."id" = $2 AND cur."conversationId" = $1
+           AND (m."createdAt", m."id") > (cur."createdAt", cur."id")
+       ))
+     ORDER BY m."createdAt" ASC, m."id" ASC`,
+    [conversationId, afterId ?? null],
   );
   return result.rows;
 }

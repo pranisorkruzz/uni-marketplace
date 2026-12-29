@@ -1,36 +1,24 @@
 import { auth } from "@/auth";
-import { findListingDetail, findListingEmbeddingText, findListingForOwner, findRelatedListingCards, findSimilarListingIds, findFallbackRelatedListings, isListingSaved, updateListingDetails, updateListingStatus } from "@/lib/db/queries/listings";
+import { withPerf } from "@/lib/perf";
+import { loadListingDetailPage } from "@/lib/listing-detail-loader";
+import { findListingForOwner, updateListingDetails, updateListingStatus } from "@/lib/db/queries/listings";
 import { requireActiveMember } from "@/lib/member-access";
 import { removeListingPhotos, saveListingPhotos } from "@/lib/listing-upload";
 import { parseListingFormData, resolveCategory } from "@/lib/listing-form";
 import type { ListingStatus } from "@/types/db";
 
-export const GET = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
+export const GET = withPerf("GET /api/listings/[id]", auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
   const member = await requireActiveMember(request.auth?.user, "Sign in to view this Listing.");
   if (member instanceof Response) return member;
 
   const { id } = await context.params;
-  const listing = await findListingDetail(id, member.collegeId);
-  if (!listing) return Response.json({ error: "Listing not found." }, { status: 404 });
-  const saved = await isListingSaved(member.id, listing.id);
-  const embedding = await findListingEmbeddingText(id);
-  let relatedListings = [] as Awaited<ReturnType<typeof findFallbackRelatedListings>>;
-  if (embedding) {
-    const similarIds = await findSimilarListingIds(member.collegeId, id, embedding);
-    relatedListings = await findRelatedListingCards(similarIds, member.collegeId);
-  }
-  if (!relatedListings.length) {
-    relatedListings = await findFallbackRelatedListings(member.collegeId, listing.category.id, id);
-  }
-  const { seller, ...listingDetails } = listing;
-  return Response.json({
-    listing: { ...listingDetails, member: seller, currentMemberId: member.id, isSaved: saved },
-    relatedListings,
-  });
-});
+  const data = await loadListingDetailPage(id, member.id, member.collegeId);
+  if (!data) return Response.json({ error: "Listing not found." }, { status: 404 });
+  return Response.json(data);
+}));
 
-export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
-  const member = await requireActiveMember(request.auth?.user, "Sign in to manage Listings.");
+export const PATCH = withPerf("PATCH /api/listings/[id]", auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
+  const member = await requireActiveMember(request.auth?.user, "Sign in to manage Listings.", { force: true });
   if (member instanceof Response) return member;
   const { id } = await context.params;
   const current = await findListingForOwner(id, member.id, member.collegeId);
@@ -63,4 +51,4 @@ export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[
   }
   if (uploaded !== current.photos) await removeListingPhotos(current.photos ?? []);
   return Response.json({ status: "PENDING" });
-});
+}));

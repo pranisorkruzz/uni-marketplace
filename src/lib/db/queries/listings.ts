@@ -10,6 +10,7 @@ export type ListingCard = {
   photos: string[];
   category: { id: string; name: string };
   member: { name: string };
+  isSaved: boolean;
 };
 
 type ListingCardRow = {
@@ -21,6 +22,7 @@ type ListingCardRow = {
   categoryId: string;
   categoryName: string;
   memberName: string;
+  isSaved?: boolean;
 };
 
 export type ListingFilters = {
@@ -31,6 +33,8 @@ export type ListingFilters = {
   maxPrice?: number;
   query?: string;
   rankedIds?: string[];
+  viewerId?: string;
+  vector?: string;
 };
 
 function escapeLike(value: string) {
@@ -46,6 +50,7 @@ function toCard(row: ListingCardRow): ListingCard {
     photos: row.photos ?? [],
     category: { id: row.categoryId, name: row.categoryName },
     member: { name: row.memberName },
+    isSaved: Boolean(row.isSaved),
   };
 }
 
@@ -101,7 +106,7 @@ export async function listCampusBoardListings(collegeSlug: string, limit = 4): P
 
 export async function listListingCards(filters: ListingFilters) {
   if (filters.rankedIds && filters.rankedIds.length === 0) return [];
-  const params: unknown[] = [filters.collegeId];
+  const params: unknown[] = [filters.collegeId, filters.viewerId ?? null];
   const where = [
     `l."collegeId" = $1`,
     `l."status" = 'AVAILABLE'`,
@@ -136,9 +141,19 @@ export async function listListingCards(filters: ListingFilters) {
     where.push(`l."id" = ANY(${placeholder}::text[])`);
     orderBy = `array_position(${placeholder}::text[], l."id")`;
   }
+  if (filters.vector) {
+    params.push(filters.vector);
+    const placeholder = `$${params.length}`;
+    where.push(`l."embedding" IS NOT NULL AND (1 - (l."embedding" <=> ${placeholder}::vector)) >= 0.28`);
+    orderBy = `l."embedding" <=> ${placeholder}::vector`;
+  }
   const result = await query<ListingCardRow>(
     `SELECT l."id", l."title", l."price", l."condition", l."photos",
-            c."id" AS "categoryId", c."name" AS "categoryName", u."name" AS "memberName"
+            c."id" AS "categoryId", c."name" AS "categoryName", u."name" AS "memberName",
+            EXISTS (
+              SELECT 1 FROM "SavedListing" sl
+              WHERE sl."memberId" = $2 AND sl."listingId" = l."id"
+            ) AS "isSaved"
      FROM "Listing" l
      JOIN "Category" c ON c."id" = l."categoryId"
      JOIN "User" u ON u."id" = l."sellerId"
@@ -284,6 +299,75 @@ export async function findFallbackRelatedListings(collegeId: string, categoryId:
      ORDER BY l."createdAt" DESC
      LIMIT 4`,
     [collegeId, categoryId, excludeId],
+  );
+  return result.rows.map(toCard);
+}
+
+export async function findListingDetailForViewer(id: string, collegeId: string, memberId: string) {
+  const result = await query<{
+    id: string;
+    title: string;
+    description: string;
+    price: number;
+    condition: ListingCondition;
+    photos: string[] | null;
+    meetupSpot: string | null;
+    categoryId: string;
+    categoryName: string;
+    sellerId: string;
+    sellerName: string;
+    sellerDepartmentBatch: string | null;
+    isSaved: boolean;
+    embedding: string | null;
+  }>(
+    `SELECT l."id", l."title", l."description", l."price", l."condition", l."photos", l."meetupSpot",
+            c."id" AS "categoryId", c."name" AS "categoryName",
+            u."id" AS "sellerId", u."name" AS "sellerName", u."departmentBatch" AS "sellerDepartmentBatch",
+            EXISTS (
+              SELECT 1 FROM "SavedListing" sl
+              WHERE sl."memberId" = $3 AND sl."listingId" = l."id"
+            ) AS "isSaved",
+            l."embedding"::text AS "embedding"
+     FROM "Listing" l
+     JOIN "Category" c ON c."id" = l."categoryId"
+     JOIN "User" u ON u."id" = l."sellerId"
+     WHERE l."id" = $1 AND l."collegeId" = $2 AND l."status" IN ('AVAILABLE', 'RESERVED')
+       AND u."status" = 'ACTIVE' AND u."collegeId" = $2`,
+    [id, collegeId, memberId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    listing: {
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      price: row.price,
+      condition: row.condition,
+      photos: row.photos ?? [],
+      meetupSpot: row.meetupSpot,
+      category: { id: row.categoryId, name: row.categoryName },
+      seller: { id: row.sellerId, name: row.sellerName, departmentBatch: row.sellerDepartmentBatch },
+      isSaved: row.isSaved,
+    },
+    embedding: row.embedding,
+  };
+}
+
+export async function findSimilarListingCards(collegeId: string, excludeId: string, vector: string) {
+  const result = await query<ListingCardRow>(
+    `SELECT l."id", l."title", l."price", l."condition", l."photos",
+            c."id" AS "categoryId", c."name" AS "categoryName", u."name" AS "memberName",
+            false AS "isSaved"
+     FROM "Listing" l
+     JOIN "Category" c ON c."id" = l."categoryId"
+     JOIN "User" u ON u."id" = l."sellerId"
+     WHERE l."collegeId" = $1 AND l."status" = 'AVAILABLE' AND u."status" = 'ACTIVE' AND u."collegeId" = $1
+       AND l."id" <> $2 AND l."embedding" IS NOT NULL
+       AND (1 - (l."embedding" <=> $3::vector)) >= 0.28
+     ORDER BY l."embedding" <=> $3::vector
+     LIMIT 4`,
+    [collegeId, excludeId, vector],
   );
   return result.rows.map(toCard);
 }

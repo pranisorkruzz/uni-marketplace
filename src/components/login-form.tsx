@@ -10,6 +10,7 @@ type LoginResult = {
   collegeName?: string;
   reason?: string;
   role?: "COLLEGE_ADMIN" | "PLATFORM_ADMIN" | "MEMBER";
+  ticket?: string | null;
 };
 
 export function LoginForm() {
@@ -51,6 +52,7 @@ export function LoginForm() {
       const login = await signIn("credentials", {
         email,
         password,
+        ticket: data.ticket ?? "",
         redirect: false,
       });
       if (login?.error) {

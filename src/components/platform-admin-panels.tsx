@@ -20,8 +20,8 @@ const readJson = readJsonOrThrow;
 
 const statusLabel = (status: string) => status.replaceAll("_", " ").toLowerCase();
 
-export function PlatformOverview() {
-  const [overview, setOverview] = useState<Counts | null>(null);
+export function PlatformOverview({ initialOverview }: { initialOverview?: Counts }) {
+  const [overview, setOverview] = useState<Counts | null>(initialOverview ?? null);
   const [message, setMessage] = useState("");
 
   async function load() {
@@ -31,13 +31,14 @@ export function PlatformOverview() {
     } catch (reason) { setMessage(reason instanceof Error ? reason.message : "Platform counts could not be loaded."); }
   }
   useEffect(() => {
+    if (initialOverview) return;
     let current = true;
     fetch("/api/platform/overview")
       .then((response) => readJson<Counts>(response, "Platform counts could not be loaded."))
       .then((data) => { if (!current) return; setOverview(data); setMessage(""); })
       .catch((reason: unknown) => { if (current) setMessage(reason instanceof Error ? reason.message : "Platform counts could not be loaded."); });
     return () => { current = false; };
-  }, []);
+  }, [initialOverview]);
 
   return <section className="admin-queue">
     <div className="admin-queue-heading"><div><p className="section-kicker">PLATFORM OVERVIEW</p><h1>Everything, at a glance.</h1></div><button className="button button-dark button-small" type="button" onClick={() => void load()}>Refresh</button></div>

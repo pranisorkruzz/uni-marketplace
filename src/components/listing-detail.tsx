@@ -25,17 +25,26 @@ type Listing = {
   isSaved: boolean;
 };
 type RelatedListing = { id: string; title: string; price: number; condition: ListingCondition; photos: string[]; category: { id: string; name: string }; member: { name: string } };
-export function ListingDetail({ listingId }: { listingId: string }) {
+export function ListingDetail({
+  listingId,
+  initialListing,
+  initialRelatedListings,
+}: {
+  listingId: string;
+  initialListing?: Listing;
+  initialRelatedListings?: RelatedListing[];
+}) {
   const router = useRouter();
-  const [listing, setListing] = useState<Listing | null>(null);
+  const [listing, setListing] = useState<Listing | null>(initialListing ?? null);
   const [selectedPhoto, setSelectedPhoto] = useState(0);
   const [error, setError] = useState("");
   const [unauthorized, setUnauthorized] = useState(false);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
-  const [relatedListings, setRelatedListings] = useState<RelatedListing[]>([]);
+  const [relatedListings, setRelatedListings] = useState<RelatedListing[]>(initialRelatedListings ?? []);
 
   useEffect(() => {
+    if (initialListing) return;
     const controller = new AbortController();
     void fetch(`/api/listings/${encodeURIComponent(listingId)}`, { signal: controller.signal }).then(async (response) => {
       const payload = await readJson<{ error?: string; listing?: Listing; relatedListings?: RelatedListing[] }>(response);
@@ -50,7 +59,7 @@ export function ListingDetail({ listingId }: { listingId: string }) {
       if (!controller.signal.aborted) setError(fetchError instanceof Error ? fetchError.message : "Listing could not be loaded.");
     });
     return () => controller.abort();
-  }, [listingId]);
+  }, [initialListing, listingId]);
 
   async function startConversation(text: string) {
     if (!listing || sending) return;
@@ -77,7 +86,7 @@ export function ListingDetail({ listingId }: { listingId: string }) {
       {!listing && !error && <p className="listing-status" role="status">Loading Listing…</p>}
       {listing && <div className="listing-detail-layout">
         <div className="listing-gallery">
-          {listing.photos.length > 0 ? <Image className="listing-main-photo" src={listing.photos[selectedPhoto]} alt={`${listing.title}, photo ${selectedPhoto + 1}`} width={1280} height={960} /> : <div className="listing-main-photo listing-photo-placeholder">Handover</div>}
+          {listing.photos.length > 0 ? <Image className="listing-main-photo" src={listing.photos[selectedPhoto]} alt={`${listing.title}, photo ${selectedPhoto + 1}`} width={1280} height={960} preload={selectedPhoto === 0} /> : <div className="listing-main-photo listing-photo-placeholder">Handover</div>}
           {listing.photos.length > 1 && <div className="listing-thumbnails" aria-label="Listing photos">{listing.photos.map((photo, index) => <button type="button" aria-label={`Show photo ${index + 1}`} aria-pressed={selectedPhoto === index} key={`${photo}-${index}`} onClick={() => setSelectedPhoto(index)}><Image src={photo} alt="" width={200} height={200} /></button>)}</div>}
         </div>
         <article className="listing-detail-copy">

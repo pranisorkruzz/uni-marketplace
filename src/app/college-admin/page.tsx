@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { CollegeAdminOverview } from "@/components/college-admin-panels";
+import { auth } from "@/auth";
+import { getCollegeOverview } from "@/lib/db/queries/admin";
+import { redirect } from "next/navigation";
 
 const sections = [
   { href: "/college-admin/colleges", title: "College profile", detail: "View your College details and manage co-admin access." },
@@ -8,9 +11,12 @@ const sections = [
   { href: "/college-admin/listings", title: "Listings", detail: "Approve, reject, and moderate Listings from your College." },
 ];
 
-export default function CollegeAdminPage() {
+export default async function CollegeAdminPage() {
+  const session = await auth();
+  if (!session?.user.collegeId) redirect("/login");
+  const initialOverview = await getCollegeOverview(session.user.collegeId);
   return <>
-    <CollegeAdminOverview />
+    <CollegeAdminOverview initialOverview={initialOverview ?? undefined} />
     <section className="admin-queue platform-admin-shortcuts">
       <div className="admin-queue-heading"><div><p className="section-kicker">ADMIN SECTIONS</p><h2>Go to a section</h2></div></div>
       <div className="admin-section-links">

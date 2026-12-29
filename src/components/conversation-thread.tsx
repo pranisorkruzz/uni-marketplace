@@ -21,7 +21,7 @@ export function ConversationThread({
   const inFlightRef = useRef(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(!initialDetails);
+  const [loading, setLoading] = useState(!initialDetails || initialMessages === undefined);
   const [sending, setSending] = useState(false);
   const [safetyNotice, setSafetyNotice] = useState("");
   const appendMessages = useCallback((incoming: ConversationMessage[]) => {
@@ -73,15 +73,28 @@ export function ConversationThread({
     }
   }, [appendMessages, conversationId]);
 
+  const hasCompleteInitial = initialDetails !== undefined && initialMessages !== undefined;
+
   useEffect(() => {
     const controller = new AbortController();
-    const poll = () => void refresh(controller.signal).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Conversation could not be loaded.");
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    poll();
-    const interval = window.setInterval(poll, 3000);
-    return () => { controller.abort(); window.clearInterval(interval); };
-  }, [refresh]);
+    const poll = () => {
+      if (document.visibilityState === "hidden") return;
+      void refresh(controller.signal).catch((reason: unknown) => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Conversation could not be loaded.");
+      }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    };
+    if (!hasCompleteInitial) poll();
+    const interval = window.setInterval(poll, 5000);
+    const onVisibility = () => { if (document.visibilityState === "visible") poll(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onVisibility);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onVisibility);
+    };
+  }, [hasCompleteInitial, refresh]);
 
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

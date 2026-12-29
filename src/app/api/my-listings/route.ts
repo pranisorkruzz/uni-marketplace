@@ -15,7 +15,7 @@ export const GET = auth(async (request) => {
 });
 
 export const POST = auth(async (request) => {
-  const member = await requireActiveMember(request.auth?.user, "Sign in to post a Listing.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to post a Listing.", { force: true });
   if (member instanceof Response) return member;
   const parsedForm = await parseListingFormData(request);
   if (parsedForm instanceof Response) return parsedForm;

@@ -5,7 +5,7 @@ import { reportConversation } from "@/lib/conversation-safety";
 import { saveUserBlock } from "@/lib/db/queries/conversations";
 
 export const POST = auth(async (request, context: RouteContext<"/api/conversations/[id]/safety">) => {
-  const member = await requireActiveMember(request.auth?.user, "Sign in to manage chat safety.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to manage chat safety.", { force: true });
   if (member instanceof Response) return member;
   const { id } = await context.params;
   const conversation = await findMemberConversation(id, member.id, member.collegeId);

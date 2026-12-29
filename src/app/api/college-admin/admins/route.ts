@@ -18,7 +18,7 @@ export const GET = auth(async (request) => {
 export const POST = auth(async (request) => {
   const session = request.auth;
   if (session?.user.role !== "COLLEGE_ADMIN" || !session.user.collegeId) return Response.json({ error: "Forbidden." }, { status: 403 });
-  if (!await isActiveCollegeAdmin(session)) return Response.json({ error: "Forbidden." }, { status: 403 });
+  if (!await isActiveCollegeAdmin(session, { force: true })) return Response.json({ error: "Forbidden." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Enter the admin details." }, { status: 400 }); }
   const parsed = schema.safeParse(body);

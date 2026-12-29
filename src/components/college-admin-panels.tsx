@@ -22,8 +22,8 @@ type CollegeAdmin = {
   createdAt: string;
 };
 
-export function CollegeAdminOverview() {
-  const [overview, setOverview] = useState<Overview | null>(null);
+export function CollegeAdminOverview({ initialOverview }: { initialOverview?: Overview }) {
+  const [overview, setOverview] = useState<Overview | null>(initialOverview ?? null);
   const [error, setError] = useState("");
 
   async function load() {
@@ -45,6 +45,7 @@ export function CollegeAdminOverview() {
   }
 
   useEffect(() => {
+    if (initialOverview) return;
     let active = true;
     fetch("/api/college-admin/overview")
       .then((response) =>
@@ -70,7 +71,7 @@ export function CollegeAdminOverview() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialOverview]);
 
   return (
     <section className="admin-queue">

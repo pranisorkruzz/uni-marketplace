@@ -1,16 +1,22 @@
 import Link from "next/link";
 import Image from "next/image";
-import { connection } from "next/server";
+import { unstable_cache } from "next/cache";
 import { MotionEffects } from "@/components/motion-effects";
 import { SiteWordmark } from "@/components/site-wordmark";
 import { listCampusBoardListings } from "@/lib/db/queries/listings";
 import { formatListingPrice } from "@/lib/listing-format";
 
 const CAMPUS_BOARD_COLLEGE_SLUG = "hetaudacitycollege";
+const getCampusBoardListings = unstable_cache(
+  () => listCampusBoardListings(CAMPUS_BOARD_COLLEGE_SLUG, 4),
+  ["campus-board", CAMPUS_BOARD_COLLEGE_SLUG],
+  { revalidate: 60 },
+);
+
+export const revalidate = 60;
 
 export default async function Home() {
-  await connection();
-  const campusListings = await listCampusBoardListings(CAMPUS_BOARD_COLLEGE_SLUG, 4);
+  const campusListings = await getCampusBoardListings();
 
   return (
     <main>
@@ -67,12 +73,13 @@ export default async function Home() {
                 <span>GOOD THINGS, NEARBY</span>
               </div>
               <div className="campus-board-grid">
-                {campusListings.map((listing) => (
+                {campusListings.map((listing, index) => (
                   <article className="campus-listing" data-reveal key={listing.id}>
                     <Image
                       src={listing.photo}
                       alt={listing.title}
                       fill
+                      preload={index < 2}
                       sizes="(min-width: 1051px) 19vw, (min-width: 601px) 42vw, 44vw"
                     />
                     <div className="campus-listing-caption">

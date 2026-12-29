@@ -3,7 +3,7 @@ import type { UserRole } from "@/types/db";
 
 declare module "next-auth" {
   interface Session {
-    user: DefaultSession["user"] & { id: string; role: UserRole; collegeId: string | null };
+    user: DefaultSession["user"] & { id: string; role: UserRole; collegeId: string | null; validatedAt?: number };
   }
   interface User {
     role: UserRole;
@@ -15,5 +15,6 @@ declare module "next-auth/jwt" {
   interface JWT {
     role?: UserRole;
     collegeId?: string | null;
+    validatedAt?: number;
   }
 }

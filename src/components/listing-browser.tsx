@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import type { ListingCondition } from "@/types/db";
 import { formatListingPrice, listingConditionLabels } from "@/lib/listing-format";
 import { ListingNotice } from "@/components/listing-notice";
@@ -20,20 +20,32 @@ type ListingSummary = {
   isSaved: boolean;
 };
 
-export function ListingBrowser() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [listings, setListings] = useState<ListingSummary[]>([]);
+export function ListingBrowser({
+  initialCategories,
+  initialListings,
+}: {
+  initialCategories?: Category[];
+  initialListings?: ListingSummary[];
+}) {
+  const hasInitial = initialListings !== undefined;
+  const skipInitialFetch = useRef(hasInitial);
+  const [categories, setCategories] = useState<Category[]>(initialCategories ?? []);
+  const [listings, setListings] = useState<ListingSummary[]>(initialListings ?? []);
   const [keyword, setKeyword] = useState("");
   const [category, setCategory] = useState("");
   const [condition, setCondition] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [submittedFilters, setSubmittedFilters] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!hasInitial);
   const [error, setError] = useState("");
   const [unauthorized, setUnauthorized] = useState(false);
 
   useEffect(() => {
+    if (skipInitialFetch.current) {
+      skipInitialFetch.current = false;
+      return;
+    }
     const controller = new AbortController();
     async function loadListings() {
       setLoading(true);
@@ -81,10 +93,10 @@ export function ListingBrowser() {
       {error && <ListingNotice message={error} unauthorized={unauthorized} />}
       {loading && <p className="listing-status" role="status">Finding good things…</p>}
       {!loading && !error && listings.length === 0 && <div className="listing-empty"><p className="section-kicker">NOTHING ON THE BOARD YET</p><h2>Try another search.</h2><p>Adjust a filter or check back when your College adds more Listings.</p></div>}
-      {!loading && !error && listings.length > 0 && <div className="listing-grid" aria-live="polite">{listings.map((listing) => <article className="browse-listing-card" key={listing.id}>
+      {!loading && !error && listings.length > 0 && <div className="listing-grid" aria-live="polite">{listings.map((listing, index) => <article className="browse-listing-card" key={listing.id}>
         <SaveListingButton className="browse-save-control" listingId={listing.id} initialSaved={listing.isSaved} />
         <Link className="browse-listing-card-link" href={`/listings/${listing.id}`}>
-          {listing.photos[0] ? <Image src={listing.photos[0]} alt={listing.title} width={1280} height={960} /> : <div className="listing-photo-placeholder" aria-hidden="true">CM</div>}
+          {listing.photos[0] ? <Image src={listing.photos[0]} alt={listing.title} width={1280} height={960} preload={index < 2} /> : <div className="listing-photo-placeholder" aria-hidden="true">CM</div>}
           <div className="browse-listing-copy"><span className="listing-category-label">{listing.category.name}</span><h2>{listing.title}</h2><p>{listingConditionLabels[listing.condition]} <span aria-hidden="true">·</span> {listing.member.name}</p><strong>{formatListingPrice(listing.price)}</strong></div>
         </Link>
       </article>)}</div>}

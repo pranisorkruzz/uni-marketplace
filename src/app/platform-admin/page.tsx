@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PlatformOverview } from "@/components/platform-admin-panels";
+import { getPlatformOverview } from "@/lib/db/queries/admin";
 
 const sections = [
   { href: "/platform-admin/colleges", title: "College approvals", detail: "Review and manage College applications." },
@@ -8,9 +9,10 @@ const sections = [
   { href: "/platform-admin/listings", title: "Listing moderation", detail: "Review Listing details and photos across Colleges." },
 ];
 
-export default function PlatformAdminPage() {
+export default async function PlatformAdminPage() {
+  const initialOverview = await getPlatformOverview();
   return <>
-    <PlatformOverview />
+    <PlatformOverview initialOverview={initialOverview} />
     <section className="admin-queue platform-admin-shortcuts">
       <div className="admin-queue-heading"><div><p className="section-kicker">ADMIN SECTIONS</p><h2>Go to a section</h2></div></div>
       <div className="admin-section-links">

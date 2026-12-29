@@ -1,4 +1,14 @@
+import { createLoginTicket } from "@/lib/login-ticket";
 import { verifyCredentials } from "@/lib/verify-credentials";
+import type { UserWithCollegeRow } from "@/lib/db/queries/users";
+
+const activeTicket = (row: UserWithCollegeRow) => createLoginTicket({
+  id: row.id,
+  name: row.name,
+  email: row.email,
+  role: row.role,
+  collegeId: row.collegeId,
+});
 
 const invalidCredentials = () =>
   Response.json({ error: "Email or password is incorrect." }, { status: 401 });
@@ -59,7 +69,7 @@ export async function POST(request: Request) {
   };
 
   if (user.role === "PLATFORM_ADMIN" && user.status === "ACTIVE") {
-    return Response.json({ role: user.role, status: user.status });
+    return Response.json({ role: user.role, status: user.status, ticket: activeTicket(row) });
   }
   if (user.role === "MEMBER" && user.college) {
     if (user.status !== "ACTIVE")
@@ -77,7 +87,7 @@ export async function POST(request: Request) {
         },
         { status: 403 },
       );
-    return Response.json({ role: user.role, status: "ACTIVE" });
+    return Response.json({ role: user.role, status: "ACTIVE", ticket: activeTicket(row) });
   }
   if (user.role !== "COLLEGE_ADMIN" || !user.college)
     return invalidCredentials();
@@ -95,5 +105,5 @@ export async function POST(request: Request) {
     );
   }
 
-  return Response.json({ role: user.role, status: "ACTIVE" });
+  return Response.json({ role: user.role, status: "ACTIVE", ticket: activeTicket(row) });
 }

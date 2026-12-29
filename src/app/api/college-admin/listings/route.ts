@@ -23,7 +23,7 @@ export const GET = auth(async (request) => {
 
 export const PATCH = auth(async (request) => {
   const session = request.auth;
-  if (!await isActiveCollegeAdmin(session)) return Response.json({ error: "Forbidden." }, { status: 403 });
+  if (!await isActiveCollegeAdmin(session, { force: true })) return Response.json({ error: "Forbidden." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Send a valid request." }, { status: 400 }); }
   if (!body || typeof body !== "object" || !("listingId" in body) || typeof body.listingId !== "string" || !("action" in body) || (body.action !== "APPROVE" && body.action !== "REJECT" && body.action !== "REMOVE")) return Response.json({ error: "Choose a Listing and an action." }, { status: 400 });
