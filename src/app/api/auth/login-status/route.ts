@@ -1,8 +1,5 @@
-import { compare } from "bcryptjs";
-import { findUserWithCollegeByEmail } from "@/lib/db/queries/users";
+import { verifyCredentials } from "@/lib/verify-credentials";
 
-const dummyPasswordHash =
-  "$2b$10$C6UzMDM.H6dfI/f/IKcEe.4GQf7Tq2gW2s2P7BjyUgj.bGzMl9S5e";
 const invalidCredentials = () =>
   Response.json({ error: "Email or password is incorrect." }, { status: 401 });
 
@@ -38,30 +35,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
 
-  let user;
-  let passwordMatches: boolean;
+  let row;
   try {
-    const row = await findUserWithCollegeByEmail(email);
-    user = row
-      ? {
-          passwordHash: row.passwordHash,
-          role: row.role,
-          status: row.status,
-          statusReason: row.statusReason,
-          college: row.collegeId
-            ? {
-                id: row.collegeId,
-                name: row.collegeName ?? "",
-                status: row.collegeStatus ?? "PENDING",
-                statusReason: row.collegeStatusReason,
-              }
-            : null,
-        }
-      : null;
-    passwordMatches = await compare(
-      password,
-      user?.passwordHash ?? dummyPasswordHash,
-    );
+    row = await verifyCredentials(email, password);
   } catch (error) {
     console.error("Login status check failed", error);
     return Response.json(
@@ -69,7 +45,18 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   }
-  if (!user || !passwordMatches) return invalidCredentials();
+  if (!row) return invalidCredentials();
+  const user = {
+    role: row.role,
+    status: row.status,
+    statusReason: row.statusReason,
+    college: row.collegeId ? {
+      id: row.collegeId,
+      name: row.collegeName ?? "",
+      status: row.collegeStatus ?? "PENDING",
+      statusReason: row.collegeStatusReason,
+    } : null,
+  };
 
   if (user.role === "PLATFORM_ADMIN" && user.status === "ACTIVE") {
     return Response.json({ role: user.role, status: user.status });

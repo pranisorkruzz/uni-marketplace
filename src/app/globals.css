@@ -575,6 +575,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 
 @media (min-width: 1051px) {
   .hero-copy { grid-template-columns: minmax(0, 1.14fr) minmax(400px, .86fr); }
+  .hero-copy.hero-copy--single { grid-template-columns: minmax(0, 1fr); }
   .hero-message h1 { font-size: clamp(62px, 8.8vw, 128px); }
 }
 

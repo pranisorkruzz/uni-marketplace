@@ -1,9 +1,17 @@
 import Link from "next/link";
 import Image from "next/image";
+import { connection } from "next/server";
 import { MotionEffects } from "@/components/motion-effects";
 import { SiteWordmark } from "@/components/site-wordmark";
+import { listCampusBoardListings } from "@/lib/db/queries/listings";
+import { formatListingPrice } from "@/lib/listing-format";
 
-export default function Home() {
+const CAMPUS_BOARD_COLLEGE_SLUG = "hetaudacitycollege";
+
+export default async function Home() {
+  await connection();
+  const campusListings = await listCampusBoardListings(CAMPUS_BOARD_COLLEGE_SLUG, 4);
+
   return (
     <main>
       <MotionEffects />
@@ -26,7 +34,9 @@ export default function Home() {
           </div>
         </header>
 
-        <div className="hero-copy page-gutter">
+        <div
+          className={`hero-copy page-gutter${campusListings.length === 0 ? " hero-copy--single" : ""}`}
+        >
           <div className="hero-message">
             <h1 id="hero-title">
               <span data-reveal>GOOD FINDS.</span>
@@ -47,77 +57,33 @@ export default function Home() {
             </Link>
           </div>
 
-          <aside
-            className="campus-board"
-            aria-label="Campus Board: featured listings"
-          >
-            <div className="campus-board-heading" data-reveal>
-              <h2>Campus board</h2>
-              <span>GOOD THINGS, NEARBY</span>
-            </div>
-            <div className="campus-board-grid">
-              <article
-                className="campus-listing campus-listing--bike"
-                data-reveal
-              >
-                <Image
-                  src="/images/parked-bicycle-with-graffitied-building-facade-and.jpg"
-                  alt="City bicycle listed on Handover"
-                  fill
-                  sizes="(min-width: 1051px) 19vw, (min-width: 601px) 42vw, 44vw"
-                />
-                <div className="campus-listing-caption">
-                  <h3>City bicycle</h3>
-                  <p>Rs 8,500</p>
-                </div>
-              </article>
-              <article
-                className="campus-listing campus-listing--headphones"
-                data-reveal
-              >
-                <Image
-                  src="/images/bose-quietcomfort-25-acoustic-noise-cancelling-headphones.jpg"
-                  alt="Noise cancelling headphones listed on Handover"
-                  fill
-                  sizes="(min-width: 1051px) 19vw, (min-width: 601px) 42vw, 44vw"
-                />
-                <div className="campus-listing-caption">
-                  <h3>Headphones</h3>
-                  <p>Rs 2,400</p>
-                </div>
-              </article>
-              <article
-                className="campus-listing campus-listing--book"
-                data-reveal
-              >
-                <Image
-                  src="/images/bodo-language-textbooks.jpg"
-                  alt="Textbook listed on Handover"
-                  fill
-                  sizes="(min-width: 1051px) 19vw, (min-width: 601px) 42vw, 44vw"
-                />
-                <div className="campus-listing-caption">
-                  <h3>Physics textbook</h3>
-                  <p>Rs 1,200</p>
-                </div>
-              </article>
-              <article
-                className="campus-listing campus-listing--backpack"
-                data-reveal
-              >
-                <Image
-                  src="/images/plecak-hiker-50-l-himountain.jpg"
-                  alt="Weekend backpack listed on Handover"
-                  fill
-                  sizes="(min-width: 1051px) 19vw, (min-width: 601px) 42vw, 44vw"
-                />
-                <div className="campus-listing-caption">
-                  <h3>Field trip pack</h3>
-                  <p>Rs 3,000</p>
-                </div>
-              </article>
-            </div>
-          </aside>
+          {campusListings.length > 0 && (
+            <aside
+              className="campus-board"
+              aria-label="Campus Board: featured listings"
+            >
+              <div className="campus-board-heading" data-reveal>
+                <h2>Campus board</h2>
+                <span>GOOD THINGS, NEARBY</span>
+              </div>
+              <div className="campus-board-grid">
+                {campusListings.map((listing) => (
+                  <article className="campus-listing" data-reveal key={listing.id}>
+                    <Image
+                      src={listing.photo}
+                      alt={listing.title}
+                      fill
+                      sizes="(min-width: 1051px) 19vw, (min-width: 601px) 42vw, 44vw"
+                    />
+                    <div className="campus-listing-caption">
+                      <h3>{listing.title}</h3>
+                      <p>{formatListingPrice(listing.price)}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </aside>
+          )}
         </div>
       </section>
 

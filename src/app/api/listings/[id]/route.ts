@@ -1,12 +1,12 @@
 import { auth } from "@/auth";
 import { findListingDetail, findListingEmbeddingText, findListingForOwner, findRelatedListingCards, findSimilarListingIds, findFallbackRelatedListings, isListingSaved, updateListingDetails, updateListingStatus } from "@/lib/db/queries/listings";
-import { requireMember, isActiveMember } from "@/lib/member-access";
+import { requireActiveMember } from "@/lib/member-access";
 import { removeListingPhotos, saveListingPhotos } from "@/lib/listing-upload";
 import { parseListingFormData, resolveCategory } from "@/lib/listing-form";
 import type { ListingStatus } from "@/types/db";
 
 export const GET = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
-  const member = requireMember(request.auth?.user, "Sign in to view this Listing.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to view this Listing.");
   if (member instanceof Response) return member;
 
   const { id } = await context.params;
@@ -30,9 +30,8 @@ export const GET = auth(async (request, context: RouteContext<"/api/listings/[id
 });
 
 export const PATCH = auth(async (request, context: RouteContext<"/api/listings/[id]">) => {
-  const member = requireMember(request.auth?.user, "Sign in to manage Listings.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to manage Listings.");
   if (member instanceof Response) return member;
-  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const { id } = await context.params;
   const current = await findListingForOwner(id, member.id, member.collegeId);
   if (!current) return Response.json({ error: "Listing not found." }, { status: 404 });

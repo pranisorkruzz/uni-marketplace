@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { readJsonOrThrow } from "@/lib/read-json";
 
@@ -10,6 +11,7 @@ type Conversation = { id: string; safetyStatus: string; safetyReason: string | n
 const categoryNames: Record<string, string> = { OFF_PLATFORM_CONTACT: "Off-platform contact", ABUSIVE_LANGUAGE: "Rough / abusive language", OFF_CAMPUS_MEETUP: "Off-campus meetup", SCAM_UNSAFE_REQUEST: "Scam / unsafe request", USER_REPORTED: "User reported" };
 
 export function CollegeSafetyHistory({ conversationId }: { conversationId: string }) {
+  const router = useRouter();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +25,7 @@ export function CollegeSafetyHistory({ conversationId }: { conversationId: strin
     setBusy(true);
     try {
       await readJsonOrThrow(await fetch("/api/college-admin/safety", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ conversationId, action, memberId }) }), "Safety review could not be saved.");
-      setError(""); window.location.assign("/college-admin/safety");
+      setError(""); router.push("/college-admin/safety"); router.refresh();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Safety review could not be saved."); setBusy(false); }
   }
   if (error && !conversation) return <main className="admin-queue"><p role="alert">{error}</p><Link href="/college-admin/safety">Back to Flagged Messages</Link></main>;

@@ -1,10 +1,8 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { compare } from "bcryptjs";
-import { findUserWithCollegeByEmail, isCurrentSessionUserValid } from "@/lib/db/queries/users";
+import { isCurrentSessionUserValid } from "@/lib/db/queries/users";
+import { hasActiveCredentialsAccount, verifyCredentials } from "@/lib/verify-credentials";
 import type { UserRole } from "@/types/db";
-
-const dummyPasswordHash = "$2b$10$C6UzMDM.H6dfI/f/IKcEe.4GQf7Tq2gW2s2P7BjyUgj.bGzMl9S5e";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -17,15 +15,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        const email = typeof credentials.email === "string" ? credentials.email.trim().toLowerCase() : "";
+        const email = typeof credentials.email === "string" ? credentials.email : "";
         const password = typeof credentials.password === "string" ? credentials.password : "";
         if (!email || !password) return null;
-
-        const user = await findUserWithCollegeByEmail(email);
-        const passwordMatches = await compare(password, user?.passwordHash ?? dummyPasswordHash);
-        if (!user || !passwordMatches || user.status !== "ACTIVE") return null;
-        if ((user.role === "COLLEGE_ADMIN" || user.role === "MEMBER") && user.collegeStatus !== "ACTIVE") return null;
-        if (user.role !== "COLLEGE_ADMIN" && user.role !== "PLATFORM_ADMIN" && user.role !== "MEMBER") return null;
+        const user = await verifyCredentials(email, password);
+        if (!user || !hasActiveCredentialsAccount(user)) return null;
 
         return {
           id: user.id,

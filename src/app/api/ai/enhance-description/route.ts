@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { requireActiveMember } from "@/lib/member-access";
 import { enhanceListingDescription } from "@/lib/cloudflare-ai";
-import { decrementAiEnhanceUsage, getAiEnhanceUsage, reserveAiEnhanceUsage } from "@/lib/db/queries/ai-usage";
+import { decrementAiEnhanceUsage, reserveAiEnhanceUsage } from "@/lib/db/queries/ai-usage";
 
 export const POST = auth(async (request) => {
   const member = await requireActiveMember(
@@ -65,9 +65,8 @@ export const POST = auth(async (request) => {
       { status: 503 },
     );
   }
-  const count = await getAiEnhanceUsage(member.id);
   return Response.json({
     description: improved,
-    remainingToday: Math.max(0, 5 - (count ?? 0)),
+    remainingToday: Math.max(0, 5 - reservation.count),
   });
 });

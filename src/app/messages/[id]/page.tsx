@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { findMemberConversation } from "@/lib/conversation-access";
+import { findMemberConversation } from "@/lib/db/queries/conversations";
 import { listConversationMessages } from "@/lib/db/queries/conversations";
 import { ConversationThread } from "@/components/conversation-thread";
 import { ConversationInbox } from "@/components/conversation-inbox";

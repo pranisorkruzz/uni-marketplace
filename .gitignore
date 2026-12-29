@@ -13,3 +13,5 @@ src/generated/prisma/
 tsconfig.tsbuildinfo
 quize/
 .neon
+.freebuff/
+spells/

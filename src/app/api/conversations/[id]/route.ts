@@ -1,9 +1,9 @@
 import { auth } from "@/auth";
-import { requireMember } from "@/lib/member-access";
-import { findMemberConversation } from "@/lib/conversation-access";
+import { requireActiveMember } from "@/lib/member-access";
+import { findMemberConversation } from "@/lib/db/queries/conversations";
 
 export const GET = auth(async (request, context: RouteContext<"/api/conversations/[id]">) => {
-  const member = requireMember(request.auth?.user, "Sign in to view this Conversation.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to view this Conversation.");
   if (member instanceof Response) return member;
   const { id } = await context.params;
   const conversation = await findMemberConversation(id, member.id, member.collegeId);

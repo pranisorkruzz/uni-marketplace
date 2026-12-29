@@ -74,6 +74,31 @@ export async function listCategoryOptions(collegeId: string) {
   return result.rows;
 }
 
+export type CampusBoardListing = {
+  id: string;
+  title: string;
+  price: number;
+  photo: string;
+};
+
+export async function listCampusBoardListings(collegeSlug: string, limit = 4): Promise<CampusBoardListing[]> {
+  const result = await query<{ id: string; title: string; price: number; photo: string }>(
+    `SELECT l."id", l."title", l."price", l."photos"[1] AS "photo"
+     FROM "Listing" l
+     JOIN "College" col ON col."id" = l."collegeId"
+     JOIN "User" u ON u."id" = l."sellerId"
+     WHERE col."slug" = $1
+       AND col."status" = 'ACTIVE'
+       AND l."status" = 'AVAILABLE'
+       AND u."status" = 'ACTIVE'
+       AND cardinality(l."photos") > 0
+     ORDER BY l."createdAt" DESC
+     LIMIT $2`,
+    [collegeSlug, limit],
+  );
+  return result.rows;
+}
+
 export async function listListingCards(filters: ListingFilters) {
   if (filters.rankedIds && filters.rankedIds.length === 0) return [];
   const params: unknown[] = [filters.collegeId];
@@ -138,7 +163,7 @@ export async function semanticListingIds(input: {
      FROM "Listing" l
      JOIN "User" s ON s."id" = l."sellerId"
      JOIN "Category" c ON c."id" = l."categoryId"
-     WHERE l."collegeId" = $1 AND l."status" = 'AVAILABLE' AND s."status" = 'ACTIVE'
+     WHERE l."collegeId" = $1 AND l."status" = 'AVAILABLE' AND s."status" = 'ACTIVE' AND s."collegeId" = $1
        AND (c."collegeId" IS NULL OR c."collegeId" = $1)
        AND ($2::text IS NULL OR l."categoryId" = $2)
        AND ($3::text IS NULL OR l."condition"::text = $3)
@@ -182,7 +207,7 @@ export async function findListingDetail(id: string, collegeId: string) {
      JOIN "Category" c ON c."id" = l."categoryId"
      JOIN "User" u ON u."id" = l."sellerId"
      WHERE l."id" = $1 AND l."collegeId" = $2 AND l."status" IN ('AVAILABLE', 'RESERVED')
-       AND u."status" = 'ACTIVE'`,
+       AND u."status" = 'ACTIVE' AND u."collegeId" = $2`,
     [id, collegeId],
   );
   const row = result.rows[0];
@@ -221,7 +246,7 @@ export async function findSimilarListingIds(collegeId: string, excludeId: string
     `SELECT l."id"
      FROM "Listing" l
      JOIN "User" s ON s."id" = l."sellerId"
-     WHERE l."collegeId" = $1 AND l."status" = 'AVAILABLE' AND s."status" = 'ACTIVE'
+     WHERE l."collegeId" = $1 AND l."status" = 'AVAILABLE' AND s."status" = 'ACTIVE' AND s."collegeId" = $1
        AND l."id" <> $2 AND l."embedding" IS NOT NULL
        AND (1 - (l."embedding" <=> $3::vector)) >= 0.28
      ORDER BY l."embedding" <=> $3::vector
@@ -254,7 +279,7 @@ export async function findFallbackRelatedListings(collegeId: string, categoryId:
      FROM "Listing" l
      JOIN "Category" c ON c."id" = l."categoryId"
      JOIN "User" u ON u."id" = l."sellerId"
-     WHERE l."collegeId" = $1 AND l."status" = 'AVAILABLE' AND u."status" = 'ACTIVE'
+     WHERE l."collegeId" = $1 AND l."status" = 'AVAILABLE' AND u."status" = 'ACTIVE' AND u."collegeId" = $1
        AND l."categoryId" = $2 AND l."id" <> $3
      ORDER BY l."createdAt" DESC
      LIMIT 4`,
@@ -458,4 +483,16 @@ export async function listCollegeAdminListings(collegeId: string, statuses: List
     category: { name: row.categoryName },
     seller: { name: row.sellerName, email: row.sellerEmail },
   }));
+}
+
+export async function saveListingEmbedding(listingId: string, embedding: number[]) {
+  await query(`UPDATE "Listing" SET "embedding" = $1::vector WHERE "id" = $2`, [embeddingVector(embedding), listingId]);
+}
+
+export function embeddingVector(embedding: number[]) {
+  return `[${embedding.join(",")}]`;
+}
+
+export function listingEmbeddingText(title: string, categoryName: string, description: string) {
+  return `${title}\n${categoryName}\n${description}`;
 }

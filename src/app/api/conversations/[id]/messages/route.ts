@@ -1,23 +1,16 @@
 import { auth } from "@/auth";
-import { after } from "next/server";
-import { requireMember } from "@/lib/member-access";
-import { createConversationMessage } from "@/lib/conversation-message";
-import { findMemberConversation } from "@/lib/conversation-access";
+import { requireActiveMember } from "@/lib/member-access";
+import { createConversationMessage } from "@/lib/db/queries/conversations";
+import { findMemberConversation } from "@/lib/db/queries/conversations";
 import { isConversationBlocked, flagMessageForReview } from "@/lib/conversation-safety";
+import { scheduleAfter } from "@/lib/schedule-after";
 import { listConversationMessages } from "@/lib/db/queries/conversations";
 
 export const maxDuration = 20;
 
-function scheduleAfter(task: () => Promise<void>) {
-  try {
-    after(task);
-  } catch {
-    void task();
-  }
-}
 
 export const GET = auth(async (request, context: RouteContext<"/api/conversations/[id]/messages">) => {
-  const member = requireMember(request.auth?.user, "Sign in to view Messages.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to view Messages.");
   if (member instanceof Response) return member;
   const { id } = await context.params;
   const conversation = await findMemberConversation(id, member.id, member.collegeId);
@@ -28,7 +21,7 @@ export const GET = auth(async (request, context: RouteContext<"/api/conversation
 });
 
 export const POST = auth(async (request, context: RouteContext<"/api/conversations/[id]/messages">) => {
-  const member = requireMember(request.auth?.user, "Sign in to send Messages.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to send Messages.");
   if (member instanceof Response) return member;
   const { id } = await context.params;
   const conversation = await findMemberConversation(id, member.id, member.collegeId);

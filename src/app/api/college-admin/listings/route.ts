@@ -1,9 +1,8 @@
 import { auth } from "@/auth";
-import { isActiveCollegeAdmin } from "@/lib/college-admin-auth";
+import { isActiveCollegeAdmin } from "@/lib/member-access";
 import { removeListingPhotos } from "@/lib/listing-upload";
 import { createListingEmbedding } from "@/lib/cloudflare-ai";
-import { saveListingEmbedding } from "@/lib/listing-embeddings";
-import { findListingForAdminReview, listCollegeAdminListings, updateListingForAdmin } from "@/lib/db/queries/listings";
+import { findListingForAdminReview, listCollegeAdminListings, listingEmbeddingText, saveListingEmbedding, updateListingForAdmin } from "@/lib/db/queries/listings";
 import type { ListingStatus } from "@/types/db";
 
 const activeStatuses: ListingStatus[] = ["AVAILABLE", "RESERVED"];
@@ -54,7 +53,7 @@ export const PATCH = auth(async (request) => {
   });
   if (!result) return Response.json({ error: "Pending Listing not found." }, { status: 404 });
   if (approvedListing) {
-    const embedding = await createListingEmbedding(`${approvedListing.title}\n${approvedListing.categoryName}\n${approvedListing.description}`);
+    const embedding = await createListingEmbedding(listingEmbeddingText(approvedListing.title, approvedListing.categoryName, approvedListing.description));
     if (embedding) await saveListingEmbedding(approvedListing.id, embedding).catch((error) => console.error("Could not save approved Listing embedding.", error));
   }
   return Response.json({ status, reviewReason: status === "REJECTED" ? reason : null });

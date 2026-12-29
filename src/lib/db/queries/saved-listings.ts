@@ -64,3 +64,12 @@ export async function saveListing(memberId: string, listingId: string) {
 export async function deleteSavedListing(memberId: string, listingId: string) {
   await query(`DELETE FROM "SavedListing" WHERE "memberId" = $1 AND "listingId" = $2`, [memberId, listingId]);
 }
+
+export async function findSavedListingIds(memberId: string, listingIds: string[]) {
+  if (!listingIds.length) return [];
+  const result = await query<{ listingId: string }>(
+    `SELECT "listingId" FROM "SavedListing" WHERE "memberId" = $1 AND "listingId" = ANY($2::text[])`,
+    [memberId, listingIds],
+  );
+  return result.rows.map(({ listingId }) => listingId);
+}

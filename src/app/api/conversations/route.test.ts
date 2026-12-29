@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 const sessionState = vi.hoisted(() => ({ current: null as { user: { id: string; role: string; collegeId: string | null } } | null }));
 vi.mock("@/auth", () => ({ auth: (handler: (request: Request & { auth?: typeof sessionState.current }, ...args: unknown[]) => unknown) => async (request: Request, ...args: unknown[]) => handler(Object.assign(request, { auth: sessionState.current }), ...args) }));
+vi.mock("@/lib/cloudflare-ai", () => ({ classifyMessageSafety: vi.fn().mockResolvedValue(null), detectMessageSafetyConcern: vi.fn().mockReturnValue(null) }));
 
 import { GET, POST } from "./route";
 import { GET as getConversation } from "./[id]/route";
@@ -136,15 +137,43 @@ describe("Marketplace Conversations and Messages APIs with PostgreSQL", () => {
     }
   });
 
+  it("reports a Conversation without replacing active AI flags or flagging the reporter's own message", async () => {
+    const started = await invoke(POST, request({ listingId: ownListing.id, message: "Buyer initial" }));
+    const { conversation } = await started.json(); conversationIds.push(conversation.id);
+    sessionState.current = { user: { id: seller.id, role: "MEMBER", collegeId: collegeA.id } };
+    const reply = await invoke(postMessage, request({ message: "Seller reply" }), conversation.id);
+    const { message } = await reply.json();
+    await query(`UPDATE "Message" SET "safetyCategory" = 'ABUSIVE_LANGUAGE', "safetyReason" = 'Existing review' WHERE "id" = $1`, [message.id]);
+    sessionState.current = { user: { id: buyer.id, role: "MEMBER", collegeId: collegeA.id } };
+    const report = await invoke(postSafety, request({ action: "REPORT", reason: "Please review this exchange." }), conversation.id);
+    expect(report.status).toBe(200);
+    const safety = await query<{ safetyStatus: string; safetyReporterId: string }>(`SELECT "safetyStatus", "safetyReporterId" FROM "Conversation" WHERE "id" = $1`, [conversation.id]);
+    expect(safety.rows[0]).toMatchObject({ safetyStatus: "REPORTED", safetyReporterId: buyer.id });
+    const messages = await query<{ senderId: string; safetyCategory: string | null }>(`SELECT "senderId", "safetyCategory" FROM "Message" WHERE "conversationId" = $1 ORDER BY "createdAt", "id"`, [conversation.id]);
+    expect(messages.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ senderId: buyer.id, safetyCategory: null }),
+      expect.objectContaining({ senderId: seller.id, safetyCategory: "ABUSIVE_LANGUAGE" }),
+    ]));
+  });
+
   it("rejects suspended or pending Members and inactive Colleges", async () => {
     await query(`UPDATE "User" SET "status" = 'SUSPENDED' WHERE "id" = $1`, [buyer.id]);
+    const activeConversation = await query<{ id: string }>(`SELECT "id" FROM "Conversation" WHERE "listingId" = $1 LIMIT 1`, [ownListing.id]);
+    const conversationId = activeConversation.rows[0]?.id;
+    expect(conversationId).toBeTruthy();
     try {
       expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
+      expect((await invoke(getConversation, new Request("http://localhost/conversation"), conversationId!)).status).toBe(403);
+      expect((await invoke(getMessages, new Request("http://localhost/messages"), conversationId!)).status).toBe(403);
+      expect((await invoke(postMessage, request({ message: "No access" }), conversationId!)).status).toBe(403);
     } finally {
       await query(`UPDATE "User" SET "status" = 'PENDING' WHERE "id" = $1`, [buyer.id]);
     }
     try {
       expect((await invoke(GET, new Request("http://localhost/api/conversations"))).status).toBe(403);
+      expect((await invoke(getConversation, new Request("http://localhost/conversation"), conversationId!)).status).toBe(403);
+      expect((await invoke(getMessages, new Request("http://localhost/messages"), conversationId!)).status).toBe(403);
+      expect((await invoke(postMessage, request({ message: "Still no access" }), conversationId!)).status).toBe(403);
     } finally {
       await query(`UPDATE "User" SET "status" = 'ACTIVE' WHERE "id" = $1`, [buyer.id]);
     }

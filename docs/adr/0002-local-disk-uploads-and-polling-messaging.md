@@ -1,3 +1,5 @@
-# Local Disk Image Uploads and Polling-Based Messaging
+# PostgreSQL Image Storage and Polling-Based Messaging
 
-Because this is a local college project running against a local Postgres.app database without cloud hosting, **Listing** photos are stored in the project's `public/uploads/` directory with their paths and order persisted in PostgreSQL, rather than using cloud blob storage or storing raw binary `BYTEA` blobs in the database. **Conversations** and **Messages** use lightweight ~3-second polling inside Next.js instead of a separate WebSocket server, and online payment integrations (eSewa/Khalti) are intentionally omitted in favor of in-person campus meetups.
+Listing photos are validated as JPEG, PNG, or WebP images and stored as `BYTEA` in the PostgreSQL `UploadedImage` table. Listings persist ordered `/api/uploads/[id]` URLs, and the route serves the image bytes with the stored image MIME type and `nosniff`. Keeping uploads in PostgreSQL makes listing photo uploads available across Netlify serverless instances instead of relying on instance-local disk.
+
+**Conversations** and **Messages** use lightweight ~3-second polling inside Next.js instead of a separate WebSocket server. Online payment integrations (eSewa/Khalti) are intentionally omitted in favor of in-person campus meetups.

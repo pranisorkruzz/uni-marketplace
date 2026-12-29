@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { requireActiveMember } from "@/lib/member-access";
-import { findMemberConversation } from "@/lib/conversation-access";
+import { findMemberConversation } from "@/lib/db/queries/conversations";
 import { reportConversation } from "@/lib/conversation-safety";
 import { saveUserBlock } from "@/lib/db/queries/conversations";
 

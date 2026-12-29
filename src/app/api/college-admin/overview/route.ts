@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { isActiveCollegeAdmin } from "@/lib/college-admin-auth";
+import { isActiveCollegeAdmin } from "@/lib/member-access";
 import { getCollegeOverview } from "@/lib/db/queries/admin";
 
 export const GET = auth(async (request) => {

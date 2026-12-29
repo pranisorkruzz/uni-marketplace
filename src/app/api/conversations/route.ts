@@ -1,19 +1,12 @@
 import { auth } from "@/auth";
-import { after } from "next/server";
 import { requireActiveMember } from "@/lib/member-access";
-import { createConversationMessage } from "@/lib/conversation-message";
+import { createConversationMessage } from "@/lib/db/queries/conversations";
 import { flagMessageForReview } from "@/lib/conversation-safety";
+import { scheduleAfter } from "@/lib/schedule-after";
 import { findListingForConversationStart, findOrCreateConversation, isBlockedBetween, listMemberConversations } from "@/lib/db/queries/conversations";
 
 export const maxDuration = 20;
 
-function scheduleAfter(task: () => Promise<void>) {
-  try {
-    after(task);
-  } catch {
-    void task();
-  }
-}
 
 export const GET = auth(async (request) => {
   const member = await requireActiveMember(request.auth?.user, "Sign in to view your Conversations.");

@@ -1,7 +1,7 @@
 import { hash } from "bcryptjs";
 import { z } from "zod";
 import { auth } from "@/auth";
-import { isActiveCollegeAdmin } from "@/lib/college-admin-auth";
+import { isActiveCollegeAdmin } from "@/lib/member-access";
 import { createCollegeAdmin, listCollegeAdmins } from "@/lib/db/queries/admin";
 import { isUniqueViolation } from "@/lib/db/errors";
 

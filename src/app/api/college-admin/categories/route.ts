@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { auth } from "@/auth";
-import { isActiveCollegeAdmin } from "@/lib/college-admin-auth";
+import { isActiveCollegeAdmin } from "@/lib/member-access";
 import { categoryNameTaken, isCategoryInUseError, uniqueCategorySlug } from "@/lib/category-admin";
 import { deleteCategoryRecord, findCategoryInScope, getCategoryWithListingCount, listCategoriesWithListingCount, updateCategoryRecord } from "@/lib/db/queries/categories";
 

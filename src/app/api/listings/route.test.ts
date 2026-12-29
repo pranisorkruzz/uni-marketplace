@@ -10,7 +10,7 @@ import { GET as browse } from "./route";
 import { GET as detail } from "./[id]/route";
 import { closeDb, query } from "@/lib/db";
 import { newId } from "@/lib/db/id";
-import { saveListingEmbedding } from "@/lib/listing-embeddings";
+import { saveListingEmbedding } from "@/lib/db/queries/listings";
 import { createCategory, createCollege, createListing as insertListing, createUser, deleteByIds } from "@/test/fixtures";
 
 const runId = randomUUID().slice(0, 8);

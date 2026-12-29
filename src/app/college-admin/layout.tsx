@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
-import { isActiveCollegeAdmin } from "@/lib/college-admin-auth";
+import { isActiveCollegeAdmin } from "@/lib/member-access";
 import { CollegeAdminNav } from "@/components/college-admin-nav";
 
 export default async function CollegeAdminLayout({

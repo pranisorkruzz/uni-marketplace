@@ -224,14 +224,14 @@ export async function reportConversation(conversationId: string, reporterId: str
   const finalReason = reason.slice(0, 300) || "Reported by a participant";
   await withTransaction(async (client) => {
     const latest = await client.query<{ id: string }>(
-      `SELECT "id" FROM "Message" WHERE "conversationId" = $1 ORDER BY "createdAt" DESC, "id" DESC LIMIT 1`,
-      [conversationId],
+      `SELECT "id" FROM "Message" WHERE "conversationId" = $1 AND "senderId" <> $2 ORDER BY "createdAt" DESC, "id" DESC LIMIT 1`,
+      [conversationId, reporterId],
     );
     if (latest.rows[0]) {
       await client.query(
         `UPDATE "Message"
          SET "safetyCategory" = 'USER_REPORTED', "safetyReason" = $2, "safetyDismissedAt" = NULL
-         WHERE "id" = $1`,
+         WHERE "id" = $1 AND ("safetyCategory" IS NULL OR "safetyDismissedAt" IS NOT NULL)`,
         [latest.rows[0].id, finalReason],
       );
     }
@@ -254,6 +254,8 @@ export async function saveUserBlock(blockerId: string, blockedId: string) {
   );
 }
 
+type SafetyMessageRow = { id: string; body: string; createdAt: Date; senderId: string; senderName: string; safetyCategory: MessageSafetyCategory | null; safetyReason: string | null; safetyDismissedAt: Date | null };
+function mapSafetyMessage(row: SafetyMessageRow) { return { id: row.id, body: row.body, createdAt: row.createdAt, sender: { id: row.senderId, name: row.senderName }, safetyCategory: row.safetyCategory, safetyReason: row.safetyReason, safetyDismissedAt: row.safetyDismissedAt }; }
 export async function listSafetyConversationMessages(conversationId: string, category?: MessageSafetyCategory) {
   const result = await query<{
     id: string;
@@ -356,16 +358,25 @@ export async function listCollegeSafetyQueue(collegeId: string, category: Messag
      ORDER BY c."safetyUpdatedAt" DESC`,
     [collegeId, category],
   );
-  return Promise.all(result.rows.map(async (row) => ({
-    id: row.id,
-    safetyStatus: row.safetyStatus,
-    safetyReason: row.safetyReason,
-    safetyUpdatedAt: row.safetyUpdatedAt,
-    listing: { title: row.listingTitle },
-    buyer: { id: row.buyerId, name: row.buyerName },
-    seller: { id: row.sellerId, name: row.sellerName },
-    messages: await listSafetyConversationMessages(row.id, category ?? undefined),
-  })));
+  const conversationIds = result.rows.map((row) => row.id);
+  const messageRows = conversationIds.length ? await query<{ id: string; conversationId: string; body: string; createdAt: Date; senderId: string; senderName: string; safetyCategory: MessageSafetyCategory | null; safetyReason: string | null; safetyDismissedAt: Date | null }>(
+    `SELECT m."id", m."conversationId", m."body", m."createdAt", m."senderId", u."name" AS "senderName",
+            m."safetyCategory", m."safetyReason", m."safetyDismissedAt"
+     FROM "Message" m JOIN "User" u ON u."id" = m."senderId"
+     WHERE m."conversationId" = ANY($1::text[]) AND m."safetyCategory" IS NOT NULL AND m."safetyDismissedAt" IS NULL
+       AND ($2::"MessageSafetyCategory" IS NULL OR m."safetyCategory" = $2::"MessageSafetyCategory")
+     ORDER BY m."conversationId", m."createdAt" ASC, m."id" ASC`, [conversationIds, category]) : { rows: [] };
+  const messagesByConversation = new Map<string, ReturnType<typeof mapSafetyMessage>[]>();
+  for (const row of messageRows.rows) {
+    const messages = messagesByConversation.get(row.conversationId) ?? [];
+    messages.push(mapSafetyMessage(row));
+    messagesByConversation.set(row.conversationId, messages);
+  }
+  return result.rows.map((row) => ({
+    id: row.id, safetyStatus: row.safetyStatus, safetyReason: row.safetyReason, safetyUpdatedAt: row.safetyUpdatedAt,
+    listing: { title: row.listingTitle }, buyer: { id: row.buyerId, name: row.buyerName }, seller: { id: row.sellerId, name: row.sellerName },
+    messages: messagesByConversation.get(row.id) ?? [],
+  }));
 }
 
 export async function countSafetyMessagesByCategory(collegeId: string) {
@@ -404,25 +415,16 @@ export async function findSafetyReviewConversation(conversationId: string, colle
   return result.rows[0] ?? null;
 }
 
-export async function suspendMemberAfterSafetyReview(memberId: string, collegeId: string) {
-  const result = await query(
-    `UPDATE "User" SET "status" = 'SUSPENDED', "statusReason" = 'Suspended after College Admin safety review'
-     WHERE "id" = $1 AND "collegeId" = $2 AND "role" = 'MEMBER' AND "status" = 'ACTIVE'`,
-    [memberId, collegeId],
-  );
-  return result.rowCount ?? 0;
-}
-
-export async function dismissConversationSafety(conversationId: string) {
-  await withTransaction(async (client) => {
-    await client.query(
-      `UPDATE "Message" SET "safetyDismissedAt" = NOW()
-       WHERE "conversationId" = $1 AND "safetyCategory" IS NOT NULL AND "safetyDismissedAt" IS NULL`,
-      [conversationId],
-    );
-    await client.query(
-      `UPDATE "Conversation" SET "safetyStatus" = 'DISMISSED', "safetyUpdatedAt" = NOW(), "updatedAt" = NOW() WHERE "id" = $1`,
-      [conversationId],
-    );
+export async function moderateConversationSafety(conversationId: string, memberId: string | null, collegeId: string) {
+  return withTransaction(async (client) => {
+    let suspended = false;
+    if (memberId) {
+      const result = await client.query(`UPDATE "User" SET "status" = 'SUSPENDED', "statusReason" = 'Suspended after College Admin safety review' WHERE "id" = $1 AND "collegeId" = $2 AND "role" = 'MEMBER' AND "status" = 'ACTIVE'`, [memberId, collegeId]);
+      if (!result.rowCount) return false;
+      suspended = true;
+    }
+    await client.query(`UPDATE "Message" SET "safetyDismissedAt" = NOW() WHERE "conversationId" = $1 AND "safetyCategory" IS NOT NULL AND "safetyDismissedAt" IS NULL`, [conversationId]);
+    await client.query(`UPDATE "Conversation" SET "safetyStatus" = 'DISMISSED', "safetyUpdatedAt" = NOW(), "updatedAt" = NOW() WHERE "id" = $1`, [conversationId]);
+    return suspended;
   });
 }

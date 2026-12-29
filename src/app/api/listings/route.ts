@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { createListingEmbedding } from "@/lib/cloudflare-ai";
-import { query } from "@/lib/db";
-import { embeddingVector } from "@/lib/listing-embeddings";
+import { embeddingVector } from "@/lib/db/queries/listings";
+import { findSavedListingIds } from "@/lib/db/queries/saved-listings";
 import { listBrowseCategories, listListingCards, semanticListingIds, type ListingFilters } from "@/lib/db/queries/listings";
 import { requireMember } from "@/lib/member-access";
 import { LISTING_CONDITIONS, type ListingCondition } from "@/types/db";
@@ -51,13 +51,7 @@ export const GET = auth(async (request) => {
     })(),
   ]);
 
-  const savedResult = listings.length
-    ? await query<{ listingId: string }>(
-        `SELECT "listingId" FROM "SavedListing" WHERE "memberId" = $1 AND "listingId" = ANY($2::text[])`,
-        [member.id, listings.map(({ id }) => id)],
-      )
-    : { rows: [] };
-  const savedIds = new Set(savedResult.rows.map(({ listingId }) => listingId));
+  const savedIds = new Set(await findSavedListingIds(member.id, listings.map(({ id }) => id)));
   return Response.json({
     categories,
     listings: listings.map((listing) => ({ ...listing, isSaved: savedIds.has(listing.id) })),

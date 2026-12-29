@@ -1,13 +1,12 @@
 import { auth } from "@/auth";
 import { parseListingFormData, resolveCategory } from "@/lib/listing-form";
-import { isActiveMember, requireMember } from "@/lib/member-access";
+import { requireActiveMember } from "@/lib/member-access";
 import { removeListingPhotos, saveListingPhotos } from "@/lib/listing-upload";
 import { createListingRecord, listCategoryOptions, listMyListings } from "@/lib/db/queries/listings";
 
 export const GET = auth(async (request) => {
-  const member = requireMember(request.auth?.user, "Sign in to manage Listings.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to manage Listings.");
   if (member instanceof Response) return member;
-  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const [listings, categories] = await Promise.all([
     listMyListings(member.id, member.collegeId),
     listCategoryOptions(member.collegeId),
@@ -16,9 +15,8 @@ export const GET = auth(async (request) => {
 });
 
 export const POST = auth(async (request) => {
-  const member = requireMember(request.auth?.user, "Sign in to post a Listing.");
+  const member = await requireActiveMember(request.auth?.user, "Sign in to post a Listing.");
   if (member instanceof Response) return member;
-  if (!await isActiveMember(member.id, member.collegeId)) return Response.json({ error: "Member access is required." }, { status: 403 });
   const parsedForm = await parseListingFormData(request);
   if (parsedForm instanceof Response) return parsedForm;
   const { form, data } = parsedForm;

@@ -5,7 +5,9 @@ const connectionString = process.env.DATABASE_URL ?? "postgresql://localhost:543
 
 export function getPool() {
   if (!globalForDb.pgPool) {
-    globalForDb.pgPool = new Pool({ connectionString });
+    const configuredMax = Number(process.env.PG_POOL_MAX ?? 5);
+    const max = Number.isInteger(configuredMax) && configuredMax > 0 ? configuredMax : 5;
+    globalForDb.pgPool = new Pool({ connectionString, max, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 15_000 });
   }
   return globalForDb.pgPool;
 }
