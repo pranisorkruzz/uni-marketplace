@@ -80,7 +80,7 @@ export default async function Home() {
                       alt={listing.title}
                       fill
                       preload={index < 2}
-                      sizes="(min-width: 1051px) 19vw, (min-width: 601px) 42vw, 44vw"
+                      sizes="(min-width: 1051px) 17vw, (min-width: 601px) 38vw, 45vw"
                     />
                     <div className="campus-listing-caption">
                       <h3>{listing.title}</h3>
