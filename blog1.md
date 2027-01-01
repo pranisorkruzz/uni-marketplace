@@ -1,6 +1,6 @@
 # 4 AI Features I Added to My College Marketplace (And How I'd Scale Them)
 
-I built Campus Market as a college buy-and-sell web app for my CSE portfolio. Early on, I didn't want to slap a floating chatbot onto the corner and call it an "AI project." Nobody browsing used textbooks wants to talk to a chatbot.
+I built Handover as a college buy-and-sell web app for my CSE portfolio. Early on, I didn't want to slap a floating chatbot onto the corner and call it an "AI project." Nobody browsing used textbooks wants to talk to a chatbot.
 
 I picked four spots where AI helps students finish what they came to do:
 
@@ -9,7 +9,7 @@ I picked four spots where AI helps students finish what they came to do:
 3. Cleaning up sloppy five-word listing descriptions
 4. Flagging risky chat messages for a campus admin to review
 
-All four run on Cloudflare Workers AI with PostgreSQL and `pgvector`. One provider kept the free-tier setup small and made the code easy to follow.
+All four run on Cloudflare Workers AI backed by PostgreSQL (with `pgvector` for semantic search and similar-item recommendations). One provider kept the free-tier setup small and made the code easy to follow.
 
 ## 1. Semantic search inside Postgres (`pgvector`)
 
@@ -46,7 +46,7 @@ Once every approved listing had a vector in Postgres, recommending related items
 
 On a listing detail page, `loadListingDetailPage` passes the current item's stored embedding into `findSimilarListingCards`. It filters to the same `collegeId`, excludes the current item, uses the same `0.28` cosine cutoff, and returns up to four cards. No extra model call happens at page load.
 
-If a listing doesn't have an embedding yet (maybe the API failed during approval and hasn't been backfilled), the loader falls back to the four newest `AVAILABLE` listings in the same category.
+If a listing doesn't have an embedding yet (maybe the API failed during approval and hasn't been backfilled) or no other listing clears the `0.28` cutoff, the loader falls back to the four newest `AVAILABLE` listings in the same category.
 
 ## 3. Description rewriting without hallucinated specs
 
@@ -56,7 +56,7 @@ I added a button that sends the draft title, category, and text to `@cf/meta/lla
 
 > Rewrite a student's marketplace listing description to be clear, helpful, and honest. Keep every factual claim grounded in the supplied text. Do not invent condition, specifications, included items, reasons for selling, or promises. Do not add personal contact details. Return only the improved description, in the same language as the draft. Keep it under 120 words.
 
-I also checked the response length on the server and rejected anything over 5,000 characters, just in case the model ignores instructions.
+I also sliced the draft sent to the model at 1,500 characters and checked the response length on the server, rejecting anything over 5,000 characters just in case the model ignores instructions.
 
 The trickier part was rate limiting. I wanted a cap of 5 rewrites per student per day. Doing a `SELECT` count and then an `UPDATE` opens a race condition if someone double-clicks the button. Doing it in one Postgres statement avoids that:
 
@@ -75,16 +75,16 @@ If that returns no row, the student hit their daily limit and gets a `429`. If t
 
 Students meet up in person to trade stuff, which creates real risks: scammers asking for advance payment, people pushing chats onto WhatsApp immediately, or creepier requests to meet off campus.
 
-I didn't want students waiting two seconds for an LLM check every time they send `"Is this still available?"`. So the `POST /api/conversations/[id]/messages` route writes the message to Postgres first, returns `201`, and schedules the safety scan after the response using Next.js `after()` (wrapped in `src/lib/schedule-after.ts`).
+I didn't want students waiting two seconds for an LLM check every time they send `"Is this still available?"`. So both `POST /api/conversations` and `POST /api/conversations/[id]/messages` write the message to Postgres first, return `201`, and schedule the safety scan after the response using Next.js `after()` (wrapped in `src/lib/schedule-after.ts`).
 
-The classifier sends recent messages as context plus the newest message to `@cf/meta/llama-3.1-8b-instruct-fast` at `temperature: 0`, asking for strict JSON matching one of four categories:
+The classifier sends up to five recent messages as context plus the newest message to `@cf/meta/llama-3.1-8b-instruct-fast` at `temperature: 0`, asking for strict JSON matching one of four categories:
 
 - `OFF_PLATFORM_CONTACT`
 - `OFF_CAMPUS_MEETUP`
 - `SCAM_UNSAFE_REQUEST`
 - `ABUSIVE_LANGUAGE`
 
-Small 8B models sometimes wrap JSON in extra text or fail outright, so the parser extracts the first `{...}` block, validates the category name against the enum, and returns `null` if anything looks off.
+Small 8B models sometimes wrap JSON in extra text or fail outright, so the parser accepts an object response directly or extracts the `{...}` JSON block, validates the category name against the enum (and that `reason` is a string), and returns `null` if anything looks off.
 
 That's where the hybrid part comes in. If the AI returns `null` or `NONE`, the code still runs a fast regex check (`detectMessageSafetyConcern`). In the unit tests (`src/lib/cloudflare-ai.test.ts`), `"Message me on WhatsApp 9812345678"` gets flagged as `OFF_PLATFORM_CONTACT`, while `"Can we meet at the library entrance at noon?"` returns `null`.
 

@@ -1,6 +1,6 @@
 # Why I Skipped `.edu` Emails, WebSockets, and S3 for My Student Project
 
-When I planned Campus Market, a multi-tenant buy-and-sell app for colleges, I kept reading architecture guides built for teams with cloud budgets and 100,000 daily users. Copying those stacks would have left me with five extra services to configure and a half-finished repo.
+When I planned Handover, a multi-tenant buy-and-sell app for colleges, I kept reading architecture guides built for teams with cloud budgets and 100,000 daily users. Copying those stacks would have left me with five extra services to configure and a half-finished repo.
 
 Instead, I made four boring choices that let me ship the full app on Netlify and Neon's free tiers.
 
@@ -16,7 +16,7 @@ I replaced automated email-domain checks with a two-tier approval gate (document
 2. Students register with their name, email, password, Student ID, and Department/Batch, then wait in `PENDING` status until their **College Admin** approves them.
 3. New **Listings** also start as `PENDING` until the College Admin approves them for the browse feed.
 
-Every database query scopes data by `collegeId`, so a member from one campus can't see another campus's listings, custom categories, or messages. Even custom categories created by students stay hidden from browse filters until at least one listing in that category gets approved.
+Every campus-facing database query scopes data by `collegeId`, so a member from one campus can't see another campus's listings, custom categories, or messages. Even custom categories created by students stay hidden from browse filters unless at least one listing in that category is approved and `AVAILABLE`.
 
 The trade-off is obvious: admins have to review signups manually. For a single college onboarding a few dozen or a few hundred students, that takes minutes a day and stops outsiders from slipping in with a bought or old email account.
 
@@ -34,7 +34,7 @@ AND ($4::text IS NULL OR EXISTS (
 ))
 ```
 
-I started with a 3-second interval and later relaxed it to 5 seconds once the server started passing `initialDetails` and `initialMessages` via SSR. The polling loop also pauses when `document.visibilityState === "hidden"` and triggers a fresh check when the user switches back to the tab. Sending a message adds an optimistic pending bubble right away, so the chat still feels responsive.
+I started with a 3-second interval and later relaxed it to 5 seconds once the server started passing `initialDetails` and `initialMessages` via SSR. The polling loop also pauses when `document.visibilityState === "hidden"` and triggers a fresh check when the user switches back to the tab or refocuses the window. Sending a message adds an optimistic pending bubble right away, so the chat still feels responsive.
 
 ### The React bug that broke my polling
 
@@ -48,7 +48,7 @@ const refresh = useCallback(async (signal?: AbortSignal) => {
 }, [conversationId, messages]);
 ```
 
-Because `refresh` was a dependency of the `useEffect` that set up `setInterval`, every incoming message tore down the timer, created a new one, and fired an extra request. Storing the list in `messagesRef` (plus an `inFlightRef` guard so slow requests can't overlap) fixed the loop and kept polling steady.
+Because `refresh` was a dependency of the `useEffect` that set up `setInterval`, every incoming message tore down the timer, created a new one, and fired an extra request. Storing the list in `messagesRef` fixed the loop and kept polling steady (and I later added an `inFlightRef` guard so slow requests can't overlap).
 
 If I ever add typing indicators or online presence, I'll switch to WebSockets or a realtime sync service. For arranging a textbook handoff near the library, 5-second polling works fine and has zero extra infrastructure to babysit.
 
@@ -72,7 +72,7 @@ CREATE TABLE "UploadedImage" (
 Even with a shortcut, I still validated uploads carefully in `src/lib/listing-upload.ts`:
 
 - Between 1 and 5 photos, max 4 MB per file, max 4.5 MB total per request (matching serverless payload limits)
-- Binary magic-byte checks for JPEG (`ff d8 ff`), PNG (8-byte header), and WebP (`RIFF` + `WEBP`), instead of trusting the file extension or `Content-Type`
+- Binary magic-byte checks for JPEG (`ff d8 ff`), PNG (8-byte header), and WebP (`RIFF` + `WEBP`) alongside the declared MIME type, instead of trusting only the file extension or `Content-Type`
 - Cleanup of already-inserted image rows if a later insert throws
 - Serving `/api/uploads/[id]` with `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=31536000, immutable`
 
@@ -82,7 +82,7 @@ I'm not pretending `BYTEA` is the final answer. As I noted in `docs/performance.
 
 Adding eSewa, Khalti, or Stripe sounds impressive on a README. In reality, campus trading happens in person. Two students from the same department meet between classes, inspect the calculator or textbook, and hand over cash or scan each other's QR directly.
 
-Building checkout, escrow, disputes, and refund logic would have tripled the project scope to solve a problem my users didn't have. Skipping payments gave me time to focus on trust and safety instead: member approval, blocking, reporting, and admin moderation queues, backed by 63 integration and unit tests across 16 test files.
+Building checkout, escrow, disputes, and refund logic would have tripled the project scope to solve a problem my users didn't have. Skipping payments gave me time to focus on trust and safety instead: member approval, blocking, reporting, and admin moderation queues, backed by 76 integration and unit tests across 16 test files.
 
 ## What I learned from saying no
 
